@@ -95,24 +95,34 @@ public class QueueManager {
         
         while (queue.size() >= requiredPlayers) {
             List<Player> players = new ArrayList<>();
+            List<UUID> polledPlayerIds = new ArrayList<>();
             
             // Get required number of players
             for (int i = 0; i < requiredPlayers; i++) {
                 UUID playerId = queue.poll();
                 if (playerId != null) {
-                    // Always remove from playerQueues when polling from queue to maintain consistency
-                    playerQueues.remove(playerId);
-                    
+                    polledPlayerIds.add(playerId);
                     Player player = org.bukkit.Bukkit.getPlayer(playerId);
+                    // Only add online players to the match
                     if (player != null && player.isOnline()) {
                         players.add(player);
                     }
                 }
             }
 
-            // If we got enough players, start the match
+            // Only remove from playerQueues and start match if we have enough online players
             if (players.size() == requiredPlayers) {
+                // Remove all polled players from playerQueues since they're being added to a match
+                for (UUID playerId : polledPlayerIds) {
+                    playerQueues.remove(playerId);
+                }
                 registry.startMatch(minigameType, players);
+            } else {
+                // Not enough online players - remove offline players from playerQueues to maintain consistency
+                // (they've been polled from queue but won't be in a match)
+                for (UUID playerId : polledPlayerIds) {
+                    playerQueues.remove(playerId);
+                }
             }
         }
     }
