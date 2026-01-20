@@ -1,0 +1,124 @@
+package com.gamingoasis.minigames;
+
+import com.gamingoasis.minigames.framework.arena.ArenaManager;
+import com.gamingoasis.minigames.framework.commands.MinigameCommand;
+import com.gamingoasis.minigames.framework.config.ConfigManager;
+import com.gamingoasis.minigames.framework.listeners.FrameworkListener;
+import com.gamingoasis.minigames.framework.match.MatchManager;
+import com.gamingoasis.minigames.framework.queue.QueueManager;
+import com.gamingoasis.minigames.framework.registry.MinigameRegistry;
+import com.gamingoasis.minigames.minigames.sumo.SumoMinigame;
+import org.bukkit.plugin.java.JavaPlugin;
+
+public class MinigamePlugin extends JavaPlugin {
+    private ConfigManager configManager;
+    private ArenaManager arenaManager;
+    private MatchManager matchManager;
+    private MinigameRegistry minigameRegistry;
+    private QueueManager queueManager;
+
+    @Override
+    public void onEnable() {
+        // Save default config
+        saveDefaultConfig();
+
+        // Initialize framework components
+        configManager = new ConfigManager(this);
+        arenaManager = new ArenaManager();
+        matchManager = new MatchManager();
+        minigameRegistry = new MinigameRegistry(arenaManager, matchManager);
+        queueManager = new QueueManager(minigameRegistry);
+
+        // Register framework listeners
+        getServer().getPluginManager().registerEvents(
+                new FrameworkListener(queueManager, matchManager), this);
+
+        // Register framework command
+        MinigameCommand command = new MinigameCommand(this, minigameRegistry, queueManager, matchManager);
+        getCommand("minigame").setExecutor(command);
+        getCommand("minigame").setTabCompleter(command);
+
+        // Register minigames
+        registerMinigames();
+
+        getLogger().info("Minigame Framework has been enabled!");
+    }
+
+    @Override
+    public void onDisable() {
+        // Disable all minigames
+        if (minigameRegistry != null) {
+            for (com.gamingoasis.minigames.framework.minigame.Minigame minigame : minigameRegistry.getAllMinigames()) {
+                minigame.onDisable();
+            }
+        }
+
+        // Clear managers
+        if (matchManager != null) {
+            matchManager.clear();
+        }
+        if (queueManager != null) {
+            queueManager.clear();
+        }
+        if (arenaManager != null) {
+            arenaManager.clear();
+        }
+
+        getLogger().info("Minigame Framework has been disabled!");
+    }
+
+    private void registerMinigames() {
+        // Get the main config to check enabled minigames
+        org.bukkit.configuration.file.FileConfiguration config = getConfig();
+        
+        // Register Sumo minigame if enabled
+        if (config.getBoolean("minigames.sumo", true)) {
+            SumoMinigame sumoMinigame = new SumoMinigame(this, configManager, minigameRegistry);
+            minigameRegistry.register(sumoMinigame);
+            getLogger().info("Registered Sumo minigame");
+        } else {
+            getLogger().info("Sumo minigame is disabled in config");
+        }
+
+        getLogger().info("Registered " + minigameRegistry.getAllMinigames().size() + " minigame(s)");
+    }
+
+    public ConfigManager getConfigManager() {
+        return configManager;
+    }
+
+    public ArenaManager getArenaManager() {
+        return arenaManager;
+    }
+
+    public MatchManager getMatchManager() {
+        return matchManager;
+    }
+
+    public MinigameRegistry getMinigameRegistry() {
+        return minigameRegistry;
+    }
+
+    public QueueManager getQueueManager() {
+        return queueManager;
+    }
+
+    /**
+     * Reloads all configuration files and re-registers arenas
+     */
+    public void reloadConfigs() {
+        // Reload main config
+        reloadConfig();
+        
+        // Clear existing arenas
+        arenaManager.clear();
+        
+        // Reload arenas for all minigames
+        for (com.gamingoasis.minigames.framework.minigame.Minigame minigame : minigameRegistry.getAllMinigames()) {
+            minigame.loadArenas();
+            getLogger().info("Reloaded arenas for " + minigame.getDisplayName());
+        }
+        
+        getLogger().info("Configuration reloaded successfully!");
+    }
+}

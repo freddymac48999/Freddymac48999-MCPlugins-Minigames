@@ -1,0 +1,31 @@
+# Arena Configuration for Sumo Minigame
+# 
+# IMPORTANT: When getting coordinates from F3:
+# - corner1/corner2: Use the BLOCK coordinates (integer X and Z values)
+# - floor_y: Use 1 LESS than what F3 shows for Y, since players stand ON TOP of blocks
+#   Example: If F3 shows Y=68 when standing on the platform, use floor_y: 67
+# - dq_y: The Y level below which players lose (if player Y < dq_y, they lose)
+#
+arenas:
+  arena1:
+    world: "world"
+    spawns:
+      - x: 100.5
+        y: 64.0
+        z: 100.5
+        yaw: 90.0
+        pitch: 0.0
+      - x: 150.5
+        y: 64.0
+        z: 150.5
+        yaw: -90.0
+        pitch: 0.0
+    platform:
+      corner1:
+        x: 110
+        z: 110
+      corner2:
+        x: 140
+        z: 140
+      floor_y: 63  # Platform block Y level (1 below F3 Y when standing on platform)
+      dq_y: 10     # Disqualification height (player loses if Y < this value)

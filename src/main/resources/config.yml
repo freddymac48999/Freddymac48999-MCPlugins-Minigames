@@ -1,0 +1,13 @@
+settings:
+  default_spawn_world: "world"
+  match_countdown_seconds: 3
+
+# Enable/disable minigames
+minigames:
+  sumo: true
+
+sumo:
+  # Time in seconds before platform shrinking starts (after match begins)
+  shrink_start_delay: 30
+  # Time in seconds between each platform shrink
+  shrink_interval: 5
