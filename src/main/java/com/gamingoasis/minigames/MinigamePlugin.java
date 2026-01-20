@@ -8,6 +8,7 @@ import com.gamingoasis.minigames.framework.match.MatchManager;
 import com.gamingoasis.minigames.framework.queue.QueueManager;
 import com.gamingoasis.minigames.framework.registry.MinigameRegistry;
 import com.gamingoasis.minigames.minigames.sumo.SumoMinigame;
+import com.gamingoasis.minigames.minigames.pillars.PillarsMinigame;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public class MinigamePlugin extends JavaPlugin {
@@ -78,6 +79,15 @@ public class MinigamePlugin extends JavaPlugin {
             getLogger().info("Registered Sumo minigame");
         } else {
             getLogger().info("Sumo minigame is disabled in config");
+        }
+
+        // Register Pillars minigame if enabled
+        if (config.getBoolean("minigames.pillars", true)) {
+            PillarsMinigame pillarsMinigame = new PillarsMinigame(this, configManager, minigameRegistry);
+            minigameRegistry.register(pillarsMinigame);
+            getLogger().info("Registered Pillars of Fortune minigame");
+        } else {
+            getLogger().info("Pillars minigame is disabled in config");
         }
 
         getLogger().info("Registered " + minigameRegistry.getAllMinigames().size() + " minigame(s)");

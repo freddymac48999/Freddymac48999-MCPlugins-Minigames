@@ -1,0 +1,33 @@
+# Item Pool for Pillars of Fortune
+# List of items that can be randomly distributed to players
+# Format: Simple list of Material names
+
+items:
+  - DIAMOND_SWORD
+  - IRON_SWORD
+  - GOLDEN_SWORD
+  - STONE_SWORD
+  - WOODEN_SWORD
+  - BOW
+  - CROSSBOW
+  - ARROW
+  - SHIELD
+  - TRIDENT
+  - GOLDEN_APPLE
+  - ENCHANTED_GOLDEN_APPLE
+  - EGG
+  - SNOWBALL
+  - ENDER_PEARL
+  - FIREWORK_ROCKET
+  - TNT
+  - COBWEB
+  - LAVA_BUCKET
+  - WATER_BUCKET
+  - FISHING_ROD
+  - LEAD
+  - FIRE_CHARGE
+  - BLAZE_ROD
+  - MAGMA_CREAM
+  - POTION
+  - SPLASH_POTION
+  - LINGERING_POTION

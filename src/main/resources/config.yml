@@ -5,9 +5,43 @@ settings:
 # Enable/disable minigames
 minigames:
   sumo: true
+  pillars: true
 
 sumo:
   # Time in seconds before platform shrinking starts (after match begins)
   shrink_start_delay: 30
   # Time in seconds between each platform shrink
   shrink_interval: 5
+
+pillars:
+  # Seconds between item distributions
+  item_interval: 5
+  # Item pool file location
+  item_pool_file: "itempools/pillars.yml"
+  # Default height of bedrock pillars (from void_y to spawn)
+  default_pillar_height: 10
+  # Round mode configuration
+  modes:
+    NORMAL:
+      enabled: true
+      weight: 10
+    RISING_LAVA:
+      enabled: true
+      weight: 5
+      # Seconds between lava rises
+      rise_interval: 3
+    VOID_TELEPORT:
+      enabled: true
+      weight: 8
+      # Y level threshold for teleport (relative to void_y)
+      teleport_threshold: -10
+      # Cooldown in seconds before player can teleport again
+      cooldown_seconds: 5
+      # Damage penalty when teleported back
+      penalty_damage: 2.0
+    LOW_GRAVITY:
+      enabled: true
+      weight: 7
+    SHUFFLE:
+      enabled: true
+      weight: 10

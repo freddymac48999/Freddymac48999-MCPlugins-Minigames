@@ -61,6 +61,20 @@ public class ArenaManager {
     }
 
     /**
+     * Gets an arena by name
+     */
+    public Arena getArena(String arenaName) {
+        for (List<Arena> arenas : arenasByType.values()) {
+            for (Arena arena : arenas) {
+                if (arena.getName().equals(arenaName)) {
+                    return arena;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
      * Clears all registered arenas
      */
     public void clear() {

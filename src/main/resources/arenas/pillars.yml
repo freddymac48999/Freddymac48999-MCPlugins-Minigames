@@ -1,0 +1,96 @@
+# Arena Configuration for Pillars of Fortune Minigame
+# 
+# Template-based arena system:
+# - Worlds are automatically created/loaded
+# - Pillar spawns are procedurally generated in a circle
+# - Worlds are reset after each match (not deleted)
+#
+# Each arena requires:
+# - world_name: Name of the world (will be created if it doesn't exist)
+# - required_players: Number of players required for this arena
+# - template: Settings for procedural pillar generation
+#   - center: Center point of the circle (x, y, z)
+#   - radius: Radius of the circle for pillar placement
+#   - void_y: Y level below which players are eliminated
+#   - pillar_height: Height of bedrock pillars (optional, defaults to main config)
+# - lobby_spawn: Spawn location for pre-game lobby (can be in different world)
+# - spectator_spawn: Spawn location for eliminated players
+
+arenas:
+  arena1:  # 8 Player FFA
+    world_name: "pillars_arena1"
+    required_players: 8
+    template:
+      center:
+        x: 0
+        y: 80  # Pillar top Y level
+        z: 0
+      radius: 20  # Circle radius for pillar placement
+      void_y: 0  # Elimination threshold
+      pillar_height: 10  # Height of bedrock pillars
+    lobby_spawn:
+      world: "world"
+      x: 100.5
+      y: 64.0
+      z: 100.5
+      yaw: 0.0
+      pitch: 0.0
+    spectator_spawn:
+      world: "world"
+      x: 200.5
+      y: 100.0
+      z: 200.5
+      yaw: 0.0
+      pitch: 0.0
+
+  arena2:  # 1v1
+    world_name: "pillars_arena2"
+    required_players: 2
+    template:
+      center:
+        x: 0
+        y: 80
+        z: 0
+      radius: 15  # Smaller radius for 1v1
+      void_y: 0
+      pillar_height: 10
+    lobby_spawn:
+      world: "world"
+      x: 300.5
+      y: 64.0
+      z: 300.5
+      yaw: 0.0
+      pitch: 0.0
+    spectator_spawn:
+      world: "world"
+      x: 400.5
+      y: 100.0
+      z: 400.5
+      yaw: 0.0
+      pitch: 0.0
+
+  arena3:  # 16 Player FFA
+    world_name: "pillars_arena3"
+    required_players: 16
+    template:
+      center:
+        x: 0
+        y: 80
+        z: 0
+      radius: 30  # Larger radius for more players
+      void_y: 0
+      pillar_height: 10
+    lobby_spawn:
+      world: "world"
+      x: 500.5
+      y: 64.0
+      z: 500.5
+      yaw: 0.0
+      pitch: 0.0
+    spectator_spawn:
+      world: "world"
+      x: 600.5
+      y: 100.0
+      z: 600.5
+      yaw: 0.0
+      pitch: 0.0
