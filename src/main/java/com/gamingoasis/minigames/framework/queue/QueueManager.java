@@ -96,6 +96,8 @@ public class QueueManager {
         while (queue.size() >= requiredPlayers) {
             List<Player> players = new ArrayList<>();
             List<UUID> polledPlayerIds = new ArrayList<>();
+            List<UUID> onlinePlayerIds = new ArrayList<>();
+            List<UUID> offlinePlayerIds = new ArrayList<>();
             
             // Get required number of players
             for (int i = 0; i < requiredPlayers; i++) {
@@ -106,6 +108,9 @@ public class QueueManager {
                     // Only add online players to the match
                     if (player != null && player.isOnline()) {
                         players.add(player);
+                        onlinePlayerIds.add(playerId);
+                    } else {
+                        offlinePlayerIds.add(playerId);
                     }
                 }
             }
@@ -118,10 +123,15 @@ public class QueueManager {
                 }
                 registry.startMatch(minigameType, players);
             } else {
-                // Not enough online players - remove offline players from playerQueues to maintain consistency
-                // (they've been polled from queue but won't be in a match)
-                for (UUID playerId : polledPlayerIds) {
+                // Not enough online players - requeue online players and remove offline players
+                // Remove offline players from playerQueues (they're gone and can't requeue)
+                for (UUID playerId : offlinePlayerIds) {
                     playerQueues.remove(playerId);
+                }
+                // Requeue online players so they can match later (keep them in playerQueues)
+                for (UUID playerId : onlinePlayerIds) {
+                    queue.offer(playerId);
+                    // playerQueues mapping is already correct, no need to modify
                 }
             }
         }
