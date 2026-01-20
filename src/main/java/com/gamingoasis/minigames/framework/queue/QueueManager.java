@@ -100,10 +100,12 @@ public class QueueManager {
             for (int i = 0; i < requiredPlayers; i++) {
                 UUID playerId = queue.poll();
                 if (playerId != null) {
+                    // Always remove from playerQueues when polling from queue to maintain consistency
+                    playerQueues.remove(playerId);
+                    
                     Player player = org.bukkit.Bukkit.getPlayer(playerId);
                     if (player != null && player.isOnline()) {
                         players.add(player);
-                        playerQueues.remove(playerId);
                     }
                 }
             }
