@@ -152,13 +152,20 @@ public class SumoMatch extends BaseMatch {
         }
 
         // Teleport players back to spawn
-        FileConfiguration config = plugin.getConfig();
-        String spawnWorldName = config.getString("settings.default_spawn_world", "world");
-        Location spawnLocation = Bukkit.getWorld(spawnWorldName) != null 
-            ? Bukkit.getWorld(spawnWorldName).getSpawnLocation() 
-            : onlinePlayers.get(0).getWorld().getSpawnLocation();
-
-        teleportPlayersToSpawn(spawnLocation);
+        if (!onlinePlayers.isEmpty()) {
+            FileConfiguration config = plugin.getConfig();
+            String spawnWorldName = config.getString("settings.default_spawn_world", "world");
+            Location spawnLocation;
+            
+            if (Bukkit.getWorld(spawnWorldName) != null) {
+                spawnLocation = Bukkit.getWorld(spawnWorldName).getSpawnLocation();
+            } else {
+                // Fallback to first online player's world if default spawn world doesn't exist
+                spawnLocation = onlinePlayers.get(0).getWorld().getSpawnLocation();
+            }
+            
+            teleportPlayersToSpawn(spawnLocation);
+        }
 
         // Notify registry to release arena and unregister match
         plugin.getMinigameRegistry().onMatchEnd(this);
