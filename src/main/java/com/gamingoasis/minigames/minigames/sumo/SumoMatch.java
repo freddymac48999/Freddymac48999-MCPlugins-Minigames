@@ -20,13 +20,15 @@ public class SumoMatch extends BaseMatch {
     private static final int DEFAULT_SHRINK_INTERVAL = 5; // seconds
 
     private final MinigamePlugin plugin;
+    private final SumoMinigame sumoMinigame;
     private PlatformShrinker platformShrinker;
     private BukkitTask countdownTask;
     private BukkitTask shrinkTask;
 
-    public SumoMatch(Arena arena, List<Player> players, MinigamePlugin plugin) {
+    public SumoMatch(Arena arena, List<Player> players, MinigamePlugin plugin, SumoMinigame sumoMinigame) {
         super(arena, players);
         this.plugin = plugin;
+        this.sumoMinigame = sumoMinigame;
     }
 
     @Override
@@ -167,8 +169,16 @@ public class SumoMatch extends BaseMatch {
             teleportPlayersToSpawn(spawnLocation);
         }
 
-        // Notify registry to release arena and unregister match
-        plugin.getMinigameRegistry().onMatchEnd(this);
+        // Delay to ensure platform restoration completes, then notify that arena is available
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            // Notify registry to release arena and unregister match
+            plugin.getMinigameRegistry().onMatchEnd(this);
+            
+            // Notify SumoMinigame that arena is available to trigger queue check
+            if (sumoMinigame != null) {
+                sumoMinigame.onArenaAvailable(arena.getName());
+            }
+        }, 5L);
     }
 
     public PlatformShrinker getPlatformShrinker() {

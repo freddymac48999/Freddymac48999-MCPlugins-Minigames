@@ -1,0 +1,41 @@
+# Sumo Arena Configuration - Type 2 (4 FFA)
+# 
+# IMPORTANT: When getting coordinates from F3:
+# - corner1/corner2: Use the BLOCK coordinates (integer X and Z values)
+# - floor_y: Use 1 LESS than what F3 shows for Y, since players stand ON TOP of blocks
+#   Example: If F3 shows Y=68 when standing on the platform, use floor_y: 67
+# - dq_y: The Y level below which players lose (if player Y < dq_y, they lose)
+#
+# This arena type supports 4 players (4 FFA)
+#
+world: ""
+spawns:
+  - x: 0.5
+    y: 64.0
+    z: 0.5
+    yaw: 45.0
+    pitch: 0.0
+  - x: 20.5
+    y: 64.0
+    z: 0.5
+    yaw: 135.0
+    pitch: 0.0
+  - x: 20.5
+    y: 64.0
+    z: 20.5
+    yaw: -135.0
+    pitch: 0.0
+  - x: 0.5
+    y: 64.0
+    z: 20.5
+    yaw: -45.0
+    pitch: 0.0
+platform:
+  corner1:
+    x: 0
+    z: 0
+  corner2:
+    x: 20
+    z: 20
+  floor_y: 63  # Platform block Y level (1 below F3 Y when standing on platform)
+  dq_y: 10     # Disqualification height (player loses if Y < this value)
