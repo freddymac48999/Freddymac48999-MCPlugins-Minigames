@@ -28,7 +28,7 @@ public class MinigamePlugin extends JavaPlugin {
         arenaManager = new ArenaManager();
         matchManager = new MatchManager();
         minigameRegistry = new MinigameRegistry(arenaManager, matchManager);
-        queueManager = new QueueManager(minigameRegistry);
+        queueManager = new QueueManager(minigameRegistry, arenaManager, matchManager, this);
 
         // Register framework listeners
         getServer().getPluginManager().registerEvents(

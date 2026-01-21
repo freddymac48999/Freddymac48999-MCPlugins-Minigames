@@ -259,13 +259,13 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
 
-            if (pillars.isInQueue(player)) {
+            if (queueManager.isInQueue(player)) {
                 player.sendMessage("§cYou are already in a queue!");
                 return true;
             }
 
-            if (pillars.joinArenaQueue(player, arenaName)) {
-                int queueSize = pillars.getQueueSize(arenaName);
+            if (queueManager.joinQueue(player, "pillars", arenaName)) {
+                int queueSize = queueManager.getQueueSize("pillars", arenaName);
                 int required = com.gamingoasis.minigames.minigames.pillars.PillarsConfig.getRequiredPlayers(arenaName);
                 player.sendMessage("§aYou have joined " + arenaName + " queue!");
                 player.sendMessage("§7Players in queue: §a" + queueSize + "§7/§a" + required);
@@ -276,7 +276,7 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
         }
 
         if (action.equals("leave")) {
-            if (pillars.leaveQueue(player)) {
+            if (queueManager.leaveQueue(player)) {
                 player.sendMessage("§aYou have left the queue!");
             } else {
                 player.sendMessage("§cYou are not in a queue!");
@@ -433,13 +433,13 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
 
-            if (sumo.isInQueue(player)) {
+            if (queueManager.isInQueue(player)) {
                 player.sendMessage("§cYou are already in a queue!");
                 return true;
             }
 
-            if (sumo.joinArenaQueue(player, arenaType)) {
-                int queueSize = sumo.getQueueSize(arenaType);
+            if (queueManager.joinQueue(player, "sumo", arenaType)) {
+                int queueSize = queueManager.getQueueSize("sumo", arenaType);
                 int required = com.gamingoasis.minigames.minigames.sumo.SumoConfig.getRequiredPlayers(arenaType);
                 player.sendMessage("§aYou have joined " + arenaType + " queue!");
                 player.sendMessage("§7Players in queue: §a" + queueSize + "§7/§a" + required);
@@ -450,7 +450,7 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
         }
 
         if (action.equals("leave")) {
-            if (sumo.leaveQueue(player)) {
+            if (queueManager.leaveQueue(player)) {
                 player.sendMessage("§aYou have left the queue!");
             } else {
                 player.sendMessage("§cYou are not in a queue!");

@@ -1,5 +1,7 @@
 package com.gamingoasis.minigames.framework.arena;
 
+import com.gamingoasis.minigames.framework.minigame.Minigame;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -82,5 +84,45 @@ public class ArenaManager {
      */
     public void clear() {
         arenasByType.clear();
+    }
+
+    /**
+     * Gets all arenas of a specific type for a minigame
+     * @param minigameType The type of minigame
+     * @param arenaType The arena type (e.g., "type1", "type2")
+     * @param minigame The minigame instance to determine arena types
+     * @return List of arenas matching the specified type
+     */
+    public List<Arena> getArenasOfType(String minigameType, String arenaType, Minigame minigame) {
+        List<Arena> allArenas = getArenas(minigameType);
+        List<Arena> matchingArenas = new ArrayList<>();
+        
+        for (Arena arena : allArenas) {
+            String arenaTypeForArena = minigame.getArenaType(arena);
+            if (arenaType != null && arenaType.equals(arenaTypeForArena)) {
+                matchingArenas.add(arena);
+            }
+        }
+        
+        return matchingArenas;
+    }
+
+    /**
+     * Finds the first available arena of a specific type for a minigame
+     * @param minigameType The type of minigame
+     * @param arenaType The arena type (e.g., "type1", "type2")
+     * @param minigame The minigame instance to determine arena types
+     * @return The first available arena of the specified type, or null if none available
+     */
+    public Arena getAvailableArenaOfType(String minigameType, String arenaType, Minigame minigame) {
+        List<Arena> arenas = getArenasOfType(minigameType, arenaType, minigame);
+        
+        for (Arena arena : arenas) {
+            if (!arena.isInUse()) {
+                return arena;
+            }
+        }
+        
+        return null;
     }
 }
