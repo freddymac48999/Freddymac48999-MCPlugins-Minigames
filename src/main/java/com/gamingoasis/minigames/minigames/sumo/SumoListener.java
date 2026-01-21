@@ -79,8 +79,14 @@ public class SumoListener implements Listener {
             if (worldWorld != null) {
                 spawnLocation = worldWorld.getSpawnLocation();
             } else {
-                // Fallback to first online world
-                spawnLocation = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation();
+                // Fallback to first online world if available
+                java.util.List<org.bukkit.World> worlds = org.bukkit.Bukkit.getWorlds();
+                if (!worlds.isEmpty()) {
+                    spawnLocation = worlds.get(0).getSpawnLocation();
+                } else {
+                    // No worlds available - use player's current world as last resort
+                    spawnLocation = player.getWorld().getSpawnLocation();
+                }
             }
             
             // Set respawn location to world spawn (not arena world)
@@ -224,8 +230,14 @@ public class SumoListener implements Listener {
         if (worldWorld != null) {
             spawnLocation = worldWorld.getSpawnLocation();
         } else {
-            // Fallback to first online world if main world doesn't exist
-            spawnLocation = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation();
+            // Fallback to first online world if available
+            java.util.List<org.bukkit.World> worlds = org.bukkit.Bukkit.getWorlds();
+            if (!worlds.isEmpty()) {
+                spawnLocation = worlds.get(0).getSpawnLocation();
+            } else {
+                // No worlds available - use player's current world as last resort
+                spawnLocation = player.getWorld().getSpawnLocation();
+            }
         }
         
         // Reset fall distance to prevent accumulated fall damage from applying

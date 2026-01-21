@@ -308,11 +308,13 @@ public class SumoMinigame implements Minigame {
             // Start match with the specific arena
             startArenaMatch(arena, players);
         } else {
-            // Requeue online players
+            // Requeue online players - restore both queue and queue map
             for (UUID playerId : polledPlayerIds) {
                 Player player = org.bukkit.Bukkit.getPlayer(playerId);
                 if (player != null && player.isOnline()) {
                     queue.offer(playerId);
+                    // Restore playerQueueMap entry so queue state tracking works correctly
+                    playerQueueMap.put(playerId, arenaType);
                 } else {
                     playerQueueMap.remove(playerId);
                 }
