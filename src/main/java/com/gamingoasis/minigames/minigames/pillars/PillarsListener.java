@@ -155,6 +155,22 @@ public class PillarsListener implements Listener {
 
 
     private void teleportToWorldSpawn(Player player) {
+        // Clear all player states BEFORE teleporting
+        // Clear all potion effects
+        for (org.bukkit.potion.PotionEffect effect : player.getActivePotionEffects()) {
+            player.removePotionEffect(effect.getType());
+        }
+        
+        // Extinguish fire
+        player.setFireTicks(0);
+        
+        // Reset food and saturation
+        player.setFoodLevel(20);
+        player.setSaturation(20);
+        
+        // Reset health to max
+        player.setHealth(player.getMaxHealth());
+        
         // Teleport to the main server world "world" spawn, not the pillars arena world
         org.bukkit.configuration.file.FileConfiguration config = plugin.getConfig();
         String spawnWorldName = config.getString("settings.default_spawn_world", "world");
@@ -188,6 +204,8 @@ public class PillarsListener implements Listener {
         org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (player.isOnline()) {
                 player.setFallDistance(0);
+                // Ensure fire is still out
+                player.setFireTicks(0);
             }
         }, 1L);
         

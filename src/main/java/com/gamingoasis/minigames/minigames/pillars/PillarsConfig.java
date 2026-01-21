@@ -87,9 +87,25 @@ public class PillarsConfig {
     }
 
     /**
-     * Gets the expected player count for an arena name
+     * Gets the minimum player count required to start a match for an arena
      */
     public static int getRequiredPlayers(String arenaName) {
+        switch (arenaName) {
+            case "arena1":
+                return 4;
+            case "arena2":
+                return 2;
+            case "arena3":
+                return 12;
+            default:
+                return 0;
+        }
+    }
+
+    /**
+     * Gets the maximum player capacity for an arena
+     */
+    public static int getMaxPlayers(String arenaName) {
         switch (arenaName) {
             case "arena1":
                 return 8;
@@ -100,5 +116,12 @@ public class PillarsConfig {
             default:
                 return 0;
         }
+    }
+
+    /**
+     * Returns true if the arena requires a waiting period after minimum players join
+     */
+    public static boolean needsWaitingPeriod(String arenaName) {
+        return "arena1".equals(arenaName) || "arena3".equals(arenaName);
     }
 }

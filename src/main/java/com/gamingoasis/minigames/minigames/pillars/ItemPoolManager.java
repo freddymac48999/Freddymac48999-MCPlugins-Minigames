@@ -7,12 +7,14 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
-import java.util.logging.Level;
+import java.util.Set;
 
 /**
  * Manages the item pool loaded from an external file
+ * Supports both whitelist and blacklist modes
  */
 public class ItemPoolManager {
     private static final Random random = new Random();
@@ -32,26 +34,93 @@ public class ItemPoolManager {
 
     /**
      * Loads the item pool from the configuration file
+     * Supports both whitelist and blacklist modes based on BlackListedItems config
      */
     public void loadItemPool() {
         FileConfiguration config = configManager.getConfig(itemPoolFile);
         itemPool.clear();
 
-        List<String> itemStrings = config.getStringList("items");
-        for (String itemString : itemStrings) {
-            try {
-                Material material = Material.valueOf(itemString.toUpperCase());
-                itemPool.add(material);
-            } catch (IllegalArgumentException e) {
-                plugin.getLogger().warning("Invalid material in item pool: " + itemString);
+        // Check if blacklist mode is enabled
+        boolean blacklistMode = config.getBoolean("BlackListedItems", false);
+
+        if (blacklistMode) {
+            // Blacklist mode: Start with all valid item materials, exclude blacklisted ones
+            Set<Material> blacklistedMaterials = new HashSet<>();
+            
+            // Try "Items" (capitalized) first, then fall back to "items" for compatibility
+            List<String> blacklistStrings = config.getStringList("Items");
+            if (blacklistStrings.isEmpty()) {
+                blacklistStrings = config.getStringList("items");
+            }
+            
+            for (String itemString : blacklistStrings) {
+                try {
+                    Material material = Material.valueOf(itemString.toUpperCase());
+                    blacklistedMaterials.add(material);
+                } catch (IllegalArgumentException e) {
+                    plugin.getLogger().warning("Invalid material in blacklist: " + itemString);
+                }
+            }
+
+            // Get all valid item materials
+            List<Material> allItemMaterials = getAllValidItemMaterials();
+            
+            // Remove blacklisted materials and filter to only materials that can create valid ItemStacks
+            for (Material material : allItemMaterials) {
+                if (!blacklistedMaterials.contains(material)) {
+                    // Verify material can create a valid ItemStack before adding
+                    try {
+                        ItemStack test = new ItemStack(material, 1);
+                        if (test != null && test.getType() != Material.AIR && test.getType() == material) {
+                            itemPool.add(material);
+                        }
+                    } catch (Exception e) {
+                        // Material can't be an ItemStack, skip it
+                        plugin.getLogger().fine("Skipping material " + material + " - cannot create ItemStack");
+                    }
+                }
+            }
+
+            plugin.getLogger().info("Loaded " + itemPool.size() + " items into the pool (blacklist mode, excluded " + 
+                    blacklistedMaterials.size() + " items)");
+        } else {
+            // Whitelist mode: Load items from list (backward compatibility)
+            // Try "Items" (capitalized) first, then fall back to "items"
+            List<String> itemStrings = config.getStringList("Items");
+            if (itemStrings.isEmpty()) {
+                itemStrings = config.getStringList("items");
+            }
+            
+            for (String itemString : itemStrings) {
+                try {
+                    Material material = Material.valueOf(itemString.toUpperCase());
+                    itemPool.add(material);
+                } catch (IllegalArgumentException e) {
+                    plugin.getLogger().warning("Invalid material in item pool: " + itemString);
+                }
+            }
+
+            if (itemPool.isEmpty()) {
+                plugin.getLogger().warning("Item pool is empty! No items will be distributed.");
+            } else {
+                plugin.getLogger().info("Loaded " + itemPool.size() + " items into the pool (whitelist mode)");
             }
         }
+    }
 
-        if (itemPool.isEmpty()) {
-            plugin.getLogger().warning("Item pool is empty! No items will be distributed.");
-        } else {
-            plugin.getLogger().info("Loaded " + itemPool.size() + " items into the pool");
+    /**
+     * Gets all materials (items and blocks) - includes everything
+     * Blacklisted materials (including air and bedrock) will be filtered out in loadItemPool()
+     */
+    private List<Material> getAllValidItemMaterials() {
+        List<Material> validItems = new ArrayList<>();
+        
+        // Include all materials - blacklist will filter them
+        for (Material material : Material.values()) {
+            validItems.add(material);
         }
+        
+        return validItems;
     }
 
     /**
@@ -61,8 +130,27 @@ public class ItemPoolManager {
         if (itemPool.isEmpty()) {
             return null;
         }
-        Material material = itemPool.get(random.nextInt(itemPool.size()));
-        return new ItemStack(material, 1);
+        
+        // Try multiple times to get a valid item (in case some materials can't be ItemStacks)
+        int attempts = 0;
+        int maxAttempts = 10;
+        
+        while (attempts < maxAttempts) {
+            Material material = itemPool.get(random.nextInt(itemPool.size()));
+            try {
+                ItemStack item = new ItemStack(material, 1);
+                // Verify the ItemStack is valid (not air/null)
+                if (item != null && item.getType() != Material.AIR && item.getType() == material) {
+                    return item;
+                }
+            } catch (Exception e) {
+                // Material can't be converted to ItemStack, try another
+            }
+            attempts++;
+        }
+        
+        // If we couldn't get a valid item after multiple attempts, return null
+        return null;
     }
 
     /**

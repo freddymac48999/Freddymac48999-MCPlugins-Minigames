@@ -3,6 +3,7 @@ package com.gamingoasis.minigames.minigames.pillars;
 import com.gamingoasis.minigames.MinigamePlugin;
 import com.gamingoasis.minigames.framework.arena.Arena;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -133,6 +134,30 @@ public class ArenaStateManager {
 
         // Clean up all entities (mobs, dropped items, projectiles, etc.) within arena bounds
         cleanupEntities(world, bounds, plugin);
+
+        // Clear all lava blocks (source and flowing) before restoring saved state
+        // This ensures flowing lava doesn't persist after restoration
+        Object dqYObj = arena.getCustomData("dq_y");
+        int dqY = (dqYObj != null) ? (Integer) dqYObj : 0;
+        int minY = Math.min(dqY - 20, -64); // Clear 20 blocks below DQ or to bedrock
+        int maxY = 320; // Maximum build height
+        
+        int lavaCleared = 0;
+        for (int x = bounds.getMinX(); x <= bounds.getMaxX(); x++) {
+            for (int z = bounds.getMinZ(); z <= bounds.getMaxZ(); z++) {
+                for (int y = minY; y <= maxY; y++) {
+                    Block block = world.getBlockAt(x, y, z);
+                    if (block.getType() == Material.LAVA) {
+                        block.setType(Material.AIR);
+                        lavaCleared++;
+                    }
+                }
+            }
+        }
+        
+        if (lavaCleared > 0) {
+            plugin.getLogger().info("Cleared " + lavaCleared + " lava blocks before restoration");
+        }
 
         try (DataInputStream in = new DataInputStream(
                 new BufferedInputStream(Files.newInputStream(saveFile)))) {

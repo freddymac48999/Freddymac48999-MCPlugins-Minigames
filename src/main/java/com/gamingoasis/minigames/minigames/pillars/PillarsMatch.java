@@ -22,6 +22,7 @@ public class PillarsMatch extends BaseMatch {
 
     private final MinigamePlugin plugin;
     private final ItemPoolManager itemPoolManager;
+    private final PillarsMinigame pillarsMinigame;
     private RoundMode activeMode;
     private BukkitTask countdownTask;
     private BukkitTask itemDistributionTask;
@@ -32,10 +33,11 @@ public class PillarsMatch extends BaseMatch {
     private double originalBorderSize;
     private org.bukkit.Location originalBorderCenter;
 
-    public PillarsMatch(Arena arena, List<Player> players, MinigamePlugin plugin, ItemPoolManager itemPoolManager) {
+    public PillarsMatch(Arena arena, List<Player> players, MinigamePlugin plugin, ItemPoolManager itemPoolManager, PillarsMinigame pillarsMinigame) {
         super(arena, players);
         this.plugin = plugin;
         this.itemPoolManager = itemPoolManager;
+        this.pillarsMinigame = pillarsMinigame;
         for (Player player : players) {
             this.alivePlayers.add(player.getUniqueId());
         }
@@ -419,6 +421,11 @@ public class PillarsMatch extends BaseMatch {
             
             // Notify registry to release arena and unregister match
             plugin.getMinigameRegistry().onMatchEnd(this);
+            
+            // Notify PillarsMinigame that arena is available to trigger queue check
+            if (pillarsMinigame != null) {
+                pillarsMinigame.onArenaAvailable(arena.getName());
+            }
         }, 15L);
     }
 
