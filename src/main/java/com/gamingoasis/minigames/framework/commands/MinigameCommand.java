@@ -5,6 +5,7 @@ import com.gamingoasis.minigames.framework.match.MatchManager;
 import com.gamingoasis.minigames.framework.queue.QueueManager;
 import com.gamingoasis.minigames.framework.registry.MinigameRegistry;
 import com.gamingoasis.minigames.framework.minigame.Minigame;
+import com.gamingoasis.minigames.minigames.pillars.PillarsMinigame;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -54,18 +55,17 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        // Special handling for pillars (arena-specific queues)
-        if (subCommand.equals("pillars")) {
-            handlePillarsCommand(player, args);
-            return true;
-        }
-
         // Get minigame by command name
         Minigame minigame = registry.getMinigameByCommand(subCommand);
         if (minigame == null) {
             player.sendMessage("§cUnknown minigame: " + subCommand);
             player.sendMessage("§7Use /mg list to see available minigames.");
             return true;
+        }
+
+        // Handle pillars-specific commands
+        if (minigame instanceof PillarsMinigame) {
+            return handlePillarsCommand(player, (PillarsMinigame) minigame, args);
         }
 
         if (args.length == 1) {
@@ -166,121 +166,6 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
         }
     }
 
-    private void handlePillarsCommand(Player player, String[] args) {
-        if (args.length < 2) {
-            player.sendMessage("§cUsage: /mg pillars <join|leave> [arena]");
-            player.sendMessage("§7Example: /mg pillars join arena1");
-            return;
-        }
-
-        String action = args[1].toLowerCase();
-
-        if (action.equals("join")) {
-            if (args.length < 3) {
-                player.sendMessage("§cPlease specify an arena: /mg pillars join <arena>");
-                player.sendMessage("§7Available arenas: arena1, arena2, arena3");
-                return;
-            }
-
-            String arenaName = args[2].toLowerCase();
-            handlePillarsJoin(player, arenaName);
-        } else if (action.equals("leave")) {
-            handlePillarsLeave(player);
-        } else if (action.equals("reload")) {
-            if (!player.hasPermission("minigames.reload") && !player.isOp()) {
-                player.sendMessage("§cYou do not have permission to use this command!");
-                return;
-            }
-            handlePillarsReload(player);
-        } else {
-            player.sendMessage("§cUnknown action: " + action);
-            player.sendMessage("§7Available actions: join, leave, reload");
-        }
-    }
-
-    private void handlePillarsJoin(Player player, String arenaName) {
-        if (matchManager.isInMatch(player)) {
-            player.sendMessage("§cYou are already in a match!");
-            return;
-        }
-
-        if (queueManager.isInQueue(player)) {
-            player.sendMessage("§cYou are already in a queue!");
-            return;
-        }
-
-        // Check if arena exists
-        com.gamingoasis.minigames.framework.arena.Arena arena = plugin.getArenaManager().getArena(arenaName);
-        if (arena == null || !arena.getMinigameType().equals("pillars")) {
-            player.sendMessage("§cArena '" + arenaName + "' not found!");
-            return;
-        }
-
-        // Get required players for this arena
-        Minigame minigame = registry.getMinigame("pillars");
-        if (minigame instanceof com.gamingoasis.minigames.minigames.pillars.PillarsMinigame) {
-            com.gamingoasis.minigames.minigames.pillars.PillarsMinigame pillarsMinigame = 
-                    (com.gamingoasis.minigames.minigames.pillars.PillarsMinigame) minigame;
-            int requiredPlayers = pillarsMinigame.getRequiredPlayersForArena(arenaName);
-            
-            String queueKey = "pillars:" + arenaName;
-            
-            if (queueManager.joinArenaQueue(player, queueKey)) {
-                int queueSize = queueManager.getArenaQueueSize(queueKey);
-                player.sendMessage("§aYou have joined the Pillars " + arenaName + " queue!");
-                player.sendMessage("§7Players in queue: §a" + queueSize + "§7/§a" + requiredPlayers);
-                
-                // Check if we can start a match
-                List<Player> players = queueManager.checkArenaQueue(queueKey, "pillars", requiredPlayers);
-                if (players != null) {
-                    // Get the specific arena and start match
-                    com.gamingoasis.minigames.framework.arena.Arena matchArena = plugin.getArenaManager().getAvailableArena("pillars");
-                    if (matchArena != null && matchArena.getName().equals(arenaName)) {
-                        plugin.getArenaManager().assignArena(matchArena);
-                        com.gamingoasis.minigames.framework.match.BaseMatch match = minigame.createMatch(matchArena, players);
-                        matchManager.registerMatch(match);
-                        match.start();
-                    }
-                }
-            } else {
-                player.sendMessage("§cFailed to join the queue!");
-            }
-        }
-    }
-
-    private void handlePillarsLeave(Player player) {
-        String queueKey = queueManager.getPlayerQueue(player);
-        if (queueKey != null && queueKey.startsWith("pillars:")) {
-            if (queueManager.leaveQueue(player)) {
-                String arenaName = queueKey.substring("pillars:".length());
-                player.sendMessage("§aYou have left the Pillars " + arenaName + " queue!");
-            } else {
-                player.sendMessage("§cYou are not in a Pillars queue!");
-            }
-        } else {
-            player.sendMessage("§cYou are not in a Pillars queue!");
-        }
-    }
-
-    private void handlePillarsReload(Player player) {
-        player.sendMessage("§7Reloading Pillars configuration...");
-        try {
-            // Reload item pool
-            Minigame minigame = registry.getMinigame("pillars");
-            if (minigame instanceof com.gamingoasis.minigames.minigames.pillars.PillarsMinigame) {
-                ((com.gamingoasis.minigames.minigames.pillars.PillarsMinigame) minigame).reloadItemPool();
-            }
-            
-            // Reload arenas
-            plugin.reloadConfigs();
-            player.sendMessage("§aPillars configuration reloaded successfully!");
-        } catch (Exception e) {
-            player.sendMessage("§cError reloading configuration: " + e.getMessage());
-            plugin.getLogger().severe("Error reloading Pillars configuration: " + e.getMessage());
-            e.printStackTrace();
-        }
-    }
-
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> completions = new ArrayList<>();
@@ -296,28 +181,110 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
             }
         } else if (args.length == 2) {
             // Second argument: actions if a minigame was selected
-            if (args[0].equalsIgnoreCase("pillars")) {
+            Minigame minigame = registry.getMinigameByCommand(args[0]);
+            if (minigame != null) {
                 completions.add("join");
                 completions.add("leave");
-                if (sender.hasPermission("minigames.reload") || sender.isOp()) {
-                    completions.add("reload");
-                }
+            }
+        }
+
+        // Handle pillars-specific tab completion
+        if (args.length >= 1) {
+            Minigame minigame = registry.getMinigameByCommand(args[0]);
+            if (minigame instanceof PillarsMinigame) {
+                return handlePillarsTabComplete(sender, args);
+            }
+        }
+
+        String current = args[args.length - 1].toLowerCase();
+        return completions.stream()
+                .filter(s -> s.toLowerCase().startsWith(current))
+                .collect(Collectors.toList());
+    }
+
+    private boolean handlePillarsCommand(Player player, PillarsMinigame pillars, String[] args) {
+        if (args.length == 1) {
+            // Show pillars-specific help
+            player.sendMessage("§6=== Pillars of Fortune ===");
+            player.sendMessage("§7/mg pillars join arena1 - Join 8 Player FFA");
+            player.sendMessage("§7/mg pillars join arena2 - Join 1v1");
+            player.sendMessage("§7/mg pillars join arena3 - Join 16 Player FFA");
+            player.sendMessage("§7/mg pillars leave - Leave queue");
+            return true;
+        }
+
+        String action = args[1].toLowerCase();
+
+        // Admin commands
+        if (player.hasPermission("minigames.admin") || player.isOp()) {
+            if (action.equals("reload")) {
+                pillars.reloadItemPool();
+                player.sendMessage("§aItem pool reloaded!");
+                return true;
+            }
+            // More admin commands can be added here
+        }
+
+        // Player commands
+        if (action.equals("join")) {
+            if (args.length < 3) {
+                player.sendMessage("§cUsage: /mg pillars join <arena1|arena2|arena3>");
+                return true;
+            }
+
+            String arenaName = args[2].toLowerCase();
+            if (!arenaName.equals("arena1") && !arenaName.equals("arena2") && !arenaName.equals("arena3")) {
+                player.sendMessage("§cInvalid arena! Use arena1, arena2, or arena3");
+                return true;
+            }
+
+            if (matchManager.isInMatch(player)) {
+                player.sendMessage("§cYou are already in a match!");
+                return true;
+            }
+
+            if (pillars.isInQueue(player)) {
+                player.sendMessage("§cYou are already in a queue!");
+                return true;
+            }
+
+            if (pillars.joinArenaQueue(player, arenaName)) {
+                int queueSize = pillars.getQueueSize(arenaName);
+                int required = com.gamingoasis.minigames.minigames.pillars.PillarsConfig.getRequiredPlayers(arenaName);
+                player.sendMessage("§aYou have joined " + arenaName + " queue!");
+                player.sendMessage("§7Players in queue: §a" + queueSize + "§7/§a" + required);
             } else {
-                Minigame minigame = registry.getMinigameByCommand(args[0]);
-                if (minigame != null) {
-                    completions.add("join");
-                    completions.add("leave");
-                }
+                player.sendMessage("§cFailed to join the queue!");
             }
-        } else if (args.length == 3) {
-            // Third argument: arena names for pillars join
-            if (args[0].equalsIgnoreCase("pillars") && args[1].equalsIgnoreCase("join")) {
-                // Get available pillars arenas
-                for (com.gamingoasis.minigames.framework.arena.Arena arena : 
-                        plugin.getArenaManager().getArenas("pillars")) {
-                    completions.add(arena.getName());
-                }
+            return true;
+        }
+
+        if (action.equals("leave")) {
+            if (pillars.leaveQueue(player)) {
+                player.sendMessage("§aYou have left the queue!");
+            } else {
+                player.sendMessage("§cYou are not in a queue!");
             }
+            return true;
+        }
+
+        player.sendMessage("§cUnknown action: " + action);
+        return true;
+    }
+
+    private List<String> handlePillarsTabComplete(CommandSender sender, String[] args) {
+        List<String> completions = new ArrayList<>();
+
+        if (args.length == 2) {
+            completions.add("join");
+            completions.add("leave");
+            if (sender.hasPermission("minigames.admin") || sender.isOp()) {
+                completions.add("reload");
+            }
+        } else if (args.length == 3 && args[1].equalsIgnoreCase("join")) {
+            completions.add("arena1");
+            completions.add("arena2");
+            completions.add("arena3");
         }
 
         String current = args[args.length - 1].toLowerCase();

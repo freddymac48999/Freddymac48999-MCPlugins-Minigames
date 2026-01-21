@@ -1,96 +1,155 @@
 # Arena Configuration for Pillars of Fortune Minigame
 # 
-# Template-based arena system:
-# - Worlds are automatically created/loaded
-# - Pillar spawns are procedurally generated in a circle
-# - Worlds are reset after each match (not deleted)
-#
 # Each arena requires:
-# - world_name: Name of the world (will be created if it doesn't exist)
-# - required_players: Number of players required for this arena
-# - template: Settings for procedural pillar generation
-#   - center: Center point of the circle (x, y, z)
-#   - radius: Radius of the circle for pillar placement
-#   - void_y: Y level below which players are eliminated
-#   - pillar_height: Height of bedrock pillars (optional, defaults to main config)
-# - lobby_spawn: Spawn location for pre-game lobby (can be in different world)
-# - spectator_spawn: Spawn location for eliminated players
+# - world: World name
+# - spawns: List of spawn locations (one per player)
+#   - arena1: 8 spawns (8 Player FFA)
+#   - arena2: 2 spawns (1v1)
+#   - arena3: 16 spawns (16 Player FFA)
+# - dq_y: Y level below which players are eliminated (default: 0)
 
 arenas:
   arena1:  # 8 Player FFA
-    world_name: "pillars_arena1"
-    required_players: 8
-    template:
-      center:
-        x: 0
-        y: 80  # Pillar top Y level
-        z: 0
-      radius: 20  # Circle radius for pillar placement
-      void_y: 0  # Elimination threshold
-      pillar_height: 10  # Height of bedrock pillars
-    lobby_spawn:
-      world: "world"
-      x: 100.5
-      y: 64.0
-      z: 100.5
-      yaw: 0.0
-      pitch: 0.0
-    spectator_spawn:
-      world: "world"
-      x: 200.5
-      y: 100.0
-      z: 200.5
-      yaw: 0.0
-      pitch: 0.0
+    world: "world"
+    spawns:
+      - x: 100.5
+        y: 80.0
+        z: 100.5
+        yaw: 0.0
+        pitch: 0.0
+      - x: 120.5
+        y: 80.0
+        z: 100.5
+        yaw: 45.0
+        pitch: 0.0
+      - x: 140.5
+        y: 80.0
+        z: 100.5
+        yaw: 90.0
+        pitch: 0.0
+      - x: 160.5
+        y: 80.0
+        z: 100.5
+        yaw: 135.0
+        pitch: 0.0
+      - x: 100.5
+        y: 80.0
+        z: 120.5
+        yaw: 180.0
+        pitch: 0.0
+      - x: 120.5
+        y: 80.0
+        z: 120.5
+        yaw: 225.0
+        pitch: 0.0
+      - x: 140.5
+        y: 80.0
+        z: 120.5
+        yaw: 270.0
+        pitch: 0.0
+      - x: 160.5
+        y: 80.0
+        z: 120.5
+        yaw: 315.0
+        pitch: 0.0
+    dq_y: 0
 
   arena2:  # 1v1
-    world_name: "pillars_arena2"
-    required_players: 2
-    template:
-      center:
-        x: 0
-        y: 80
-        z: 0
-      radius: 15  # Smaller radius for 1v1
-      void_y: 0
-      pillar_height: 10
-    lobby_spawn:
-      world: "world"
-      x: 300.5
-      y: 64.0
-      z: 300.5
-      yaw: 0.0
-      pitch: 0.0
-    spectator_spawn:
-      world: "world"
-      x: 400.5
-      y: 100.0
-      z: 400.5
-      yaw: 0.0
-      pitch: 0.0
+    world: "world"
+    spawns:
+      - x: 200.5
+        y: 80.0
+        z: 200.5
+        yaw: 0.0
+        pitch: 0.0
+      - x: 220.5
+        y: 80.0
+        z: 200.5
+        yaw: 180.0
+        pitch: 0.0
+    dq_y: 0
 
   arena3:  # 16 Player FFA
-    world_name: "pillars_arena3"
-    required_players: 16
-    template:
-      center:
-        x: 0
-        y: 80
-        z: 0
-      radius: 30  # Larger radius for more players
-      void_y: 0
-      pillar_height: 10
-    lobby_spawn:
-      world: "world"
-      x: 500.5
-      y: 64.0
-      z: 500.5
-      yaw: 0.0
-      pitch: 0.0
-    spectator_spawn:
-      world: "world"
-      x: 600.5
-      y: 100.0
-      z: 600.5
-      yaw: 0.0
-      pitch: 0.0
+    world: "world"
+    spawns:
+      - x: 300.5
+        y: 80.0
+        z: 300.5
+        yaw: 0.0
+        pitch: 0.0
+      - x: 320.5
+        y: 80.0
+        z: 300.5
+        yaw: 22.5
+        pitch: 0.0
+      - x: 340.5
+        y: 80.0
+        z: 300.5
+        yaw: 45.0
+        pitch: 0.0
+      - x: 360.5
+        y: 80.0
+        z: 300.5
+        yaw: 67.5
+        pitch: 0.0
+      - x: 300.5
+        y: 80.0
+        z: 320.5
+        yaw: 90.0
+        pitch: 0.0
+      - x: 320.5
+        y: 80.0
+        z: 320.5
+        yaw: 112.5
+        pitch: 0.0
+      - x: 340.5
+        y: 80.0
+        z: 320.5
+        yaw: 135.0
+        pitch: 0.0
+      - x: 360.5
+        y: 80.0
+        z: 320.5
+        yaw: 157.5
+        pitch: 0.0
+      - x: 300.5
+        y: 80.0
+        z: 340.5
+        yaw: 180.0
+        pitch: 0.0
+      - x: 320.5
+        y: 80.0
+        z: 340.5
+        yaw: 202.5
+        pitch: 0.0
+      - x: 340.5
+        y: 80.0
+        z: 340.5
+        yaw: 225.0
+        pitch: 0.0
+      - x: 360.5
+        y: 80.0
+        z: 340.5
+        yaw: 247.5
+        pitch: 0.0
+      - x: 300.5
+        y: 80.0
+        z: 360.5
+        yaw: 270.0
+        pitch: 0.0
+      - x: 320.5
+        y: 80.0
+        z: 360.5
+        yaw: 292.5
+        pitch: 0.0
+      - x: 340.5
+        y: 80.0
+        z: 360.5
+        yaw: 315.0
+        pitch: 0.0
+      - x: 360.5
+        y: 80.0
+        z: 360.5
+        yaw: 337.5
+        pitch: 0.0
+    dq_y: 0

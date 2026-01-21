@@ -3,7 +3,6 @@ package com.gamingoasis.minigames.minigames.pillars;
 import com.gamingoasis.minigames.MinigamePlugin;
 import com.gamingoasis.minigames.framework.match.BaseMatch;
 import com.gamingoasis.minigames.framework.match.MatchManager;
-import com.gamingoasis.minigames.framework.match.MatchState;
 import org.bukkit.Location;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
@@ -15,6 +14,8 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+
+import java.util.Map;
 
 public class PillarsListener implements Listener {
     private final MatchManager matchManager;
@@ -32,16 +33,12 @@ public class PillarsListener implements Listener {
         
         if (match instanceof PillarsMatch) {
             PillarsMatch pillarsMatch = (PillarsMatch) match;
-            
-            // Prevent drops and keep inventory
             event.setKeepInventory(true);
             event.setKeepLevel(true);
             event.getDrops().clear();
             
             // Eliminate player
-            if (pillarsMatch.isPlayerAlive(player)) {
-                pillarsMatch.eliminatePlayer(player);
-            }
+            pillarsMatch.eliminatePlayer(player);
         }
     }
 
@@ -50,70 +47,81 @@ public class PillarsListener implements Listener {
         Player player = event.getPlayer();
         BaseMatch match = matchManager.getMatch(player);
         
-        if (!(match instanceof PillarsMatch)) {
-            return;
-        }
-        
-        PillarsMatch pillarsMatch = (PillarsMatch) match;
-        
-        if (match.getState() != MatchState.IN_PROGRESS) {
-            return;
-        }
-        
-        // Check if player is still alive
-        if (!pillarsMatch.isPlayerAlive(player)) {
-            return;
-        }
-        
-        // Get void Y from arena
-        int voidY = (Integer) match.getArena().getCustomData().getOrDefault("void_y", 0);
-        
-        // Check if player fell below void threshold
-        if (player.getLocation().getY() < voidY) {
-            RoundMode mode = pillarsMatch.getActiveMode();
+        if (match instanceof PillarsMatch) {
+            PillarsMatch pillarsMatch = (PillarsMatch) match;
             
-            if (mode == RoundMode.VOID_TELEPORT) {
-                handleVoidTeleport(player, pillarsMatch);
-            } else {
-                // Normal elimination
-                pillarsMatch.eliminatePlayer(player);
+            if (pillarsMatch.getState() != com.gamingoasis.minigames.framework.match.MatchState.IN_PROGRESS) {
+                return;
+            }
+
+            if (!pillarsMatch.isAlive(player)) {
+                return; // Already eliminated
+            }
+
+            // Get dq_y from arena
+            Object dqYObj = match.getArena().getCustomData("dq_y");
+            int dqY = (dqYObj != null) ? (Integer) dqYObj : 0;
+
+            double playerY = player.getLocation().getY();
+
+            // Handle void fall
+            if (playerY < dqY) {
+                if (pillarsMatch.getActiveMode() == RoundMode.VOID_TELEPORT) {
+                    handleVoidTeleport(pillarsMatch, player);
+                } else {
+                    // Normal elimination
+                    pillarsMatch.eliminatePlayer(player);
+                }
             }
         }
     }
 
-    private void handleVoidTeleport(Player player, PillarsMatch match) {
-        if (!match.canTeleport(player)) {
-            // Still on cooldown, eliminate anyway
-            match.eliminatePlayer(player);
-            return;
+    private void handleVoidTeleport(PillarsMatch match, Player player) {
+        if (!match.canVoidTeleport(player)) {
+            return; // On cooldown
         }
-        
-        // Teleport back to pillar
-        Location pillarSpawn = match.getPlayerPillarSpawn(player);
-        if (pillarSpawn != null) {
-            player.teleport(pillarSpawn);
+
+        // Find player's spawn location
+        Location spawnLoc = findPlayerSpawn(match, player);
+        if (spawnLoc != null) {
+            player.teleport(spawnLoc);
             
             // Apply penalty
             FileConfiguration config = plugin.getConfig();
             double penaltyDamage = config.getDouble("pillars.modes.VOID_TELEPORT.penalty_damage", 2.0);
-            
             if (penaltyDamage > 0) {
-                double newHealth = Math.max(0, player.getHealth() - penaltyDamage);
-                player.setHealth(newHealth);
-                
-                // Check if penalty killed player
-                if (newHealth <= 0) {
-                    match.eliminatePlayer(player);
-                    return;
-                }
+                player.damage(penaltyDamage);
             }
-            
+
             // Set cooldown
-            match.setTeleportCooldown(player);
+            match.setVoidTeleportCooldown(player);
+            
+            player.sendMessage("§cYou fell into the void! Teleported back with a penalty.");
         } else {
-            // No pillar spawn found, eliminate
+            // Fallback: eliminate if spawn not found
             match.eliminatePlayer(player);
         }
+    }
+
+    private Location findPlayerSpawn(PillarsMatch match, Player player) {
+        // Find which spawn index this player was at
+        var spawns = match.getArena().getSpawnLocations();
+        var players = match.getOnlinePlayers();
+        
+        int index = -1;
+        for (int i = 0; i < players.size(); i++) {
+            if (players.get(i).equals(player)) {
+                index = i;
+                break;
+            }
+        }
+        
+        if (index >= 0 && index < spawns.size()) {
+            return spawns.get(index);
+        }
+        
+        // Fallback to first spawn
+        return spawns.isEmpty() ? null : spawns.get(0);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -122,7 +130,6 @@ public class PillarsListener implements Listener {
         BaseMatch match = matchManager.getMatch(player);
         
         if (match instanceof PillarsMatch) {
-            // Prevent block breaking during matches
             event.setCancelled(true);
         }
     }
@@ -133,7 +140,6 @@ public class PillarsListener implements Listener {
         BaseMatch match = matchManager.getMatch(player);
         
         if (match instanceof PillarsMatch) {
-            // Prevent block placing during matches
             event.setCancelled(true);
         }
     }
@@ -147,30 +153,14 @@ public class PillarsListener implements Listener {
         Player player = (Player) event.getEntity();
         BaseMatch match = matchManager.getMatch(player);
         
-        if (!(match instanceof PillarsMatch)) {
-            return;
-        }
-        
-        if (match.getState() != MatchState.IN_PROGRESS && match.getState() != MatchState.STARTING) {
-            return;
-        }
-        
-        // Allow damage from combat and lava in RISING_LAVA mode
-        // But prevent void damage (handled by move event)
-        if (event.getCause() == EntityDamageEvent.DamageCause.VOID) {
-            event.setCancelled(true);
-        }
-        
-        // In RISING_LAVA mode, allow lava damage
-        PillarsMatch pillarsMatch = (PillarsMatch) match;
-        if (pillarsMatch.getActiveMode() == RoundMode.RISING_LAVA) {
-            if (event.getCause() == EntityDamageEvent.DamageCause.LAVA || 
-                event.getCause() == EntityDamageEvent.DamageCause.FIRE ||
-                event.getCause() == EntityDamageEvent.DamageCause.FIRE_TICK ||
-                event.getCause() == EntityDamageEvent.DamageCause.HOT_FLOOR) {
-                // Lava damage is allowed - player will die and be eliminated
-                return;
+        if (match instanceof PillarsMatch) {
+            // Allow all damage in pillars matches - no protections
+            // Void damage will be handled by move event for elimination check
+            if (event.getCause() == EntityDamageEvent.DamageCause.VOID) {
+                // Set damage to 0 to prevent void kill message, but player will be eliminated by move event
+                event.setDamage(0);
             }
+            // All other damage types are fully allowed
         }
     }
 }

@@ -81,13 +81,13 @@ public class MinigamePlugin extends JavaPlugin {
             getLogger().info("Sumo minigame is disabled in config");
         }
 
-        // Register Pillars minigame if enabled
+        // Register Pillars of Fortune minigame if enabled
         if (config.getBoolean("minigames.pillars", true)) {
             PillarsMinigame pillarsMinigame = new PillarsMinigame(this, configManager, minigameRegistry);
             minigameRegistry.register(pillarsMinigame);
             getLogger().info("Registered Pillars of Fortune minigame");
         } else {
-            getLogger().info("Pillars minigame is disabled in config");
+            getLogger().info("Pillars of Fortune minigame is disabled in config");
         }
 
         getLogger().info("Registered " + minigameRegistry.getAllMinigames().size() + " minigame(s)");

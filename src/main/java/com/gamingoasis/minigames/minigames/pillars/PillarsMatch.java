@@ -6,6 +6,7 @@ import com.gamingoasis.minigames.framework.match.BaseMatch;
 import com.gamingoasis.minigames.framework.match.MatchState;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
@@ -21,149 +22,32 @@ public class PillarsMatch extends BaseMatch {
 
     private final MinigamePlugin plugin;
     private final ItemPoolManager itemPoolManager;
-    private final WorldManager worldManager;
-    private final PillarSpawnGenerator spawnGenerator;
-    private final List<Player> alivePlayers;
-    private final Map<UUID, Location> playerPillarSpawns;
-    private final Map<UUID, Long> voidTeleportCooldowns;
-    
     private RoundMode activeMode;
-    private PillarBuilder pillarBuilder;
-    private LavaRiser lavaRiser;
     private BukkitTask countdownTask;
     private BukkitTask itemDistributionTask;
     private BukkitTask lavaRiseTask;
-    
-    private int itemIntervalSeconds;
-    private int voidY;
-    private int pillarHeight;
-    private double radius;
-    private Location center;
-    private Location lobbySpawn;
-    private Location spectatorSpawn;
-    private List<Location> generatedPillarSpawns;
+    private LavaRiser lavaRiser;
+    private Map<UUID, Long> voidTeleportCooldowns = new HashMap<>();
+    private List<UUID> alivePlayers = new ArrayList<>();
 
-    public PillarsMatch(Arena arena, List<Player> players, MinigamePlugin plugin, ItemPoolManager itemPoolManager, WorldManager worldManager) {
+    public PillarsMatch(Arena arena, List<Player> players, MinigamePlugin plugin, ItemPoolManager itemPoolManager) {
         super(arena, players);
         this.plugin = plugin;
         this.itemPoolManager = itemPoolManager;
-        this.worldManager = worldManager;
-        this.spawnGenerator = new PillarSpawnGenerator();
-        this.alivePlayers = new ArrayList<>(players);
-        this.playerPillarSpawns = new HashMap<>();
-        this.voidTeleportCooldowns = new HashMap<>();
-        this.generatedPillarSpawns = new ArrayList<>();
-        
-        // Load arena-specific config
-        loadArenaConfig();
-    }
-
-    private void loadArenaConfig() {
-        FileConfiguration config = plugin.getConfig();
-        
-        itemIntervalSeconds = config.getInt("pillars.item_interval", 5);
-        pillarHeight = config.getInt("pillars.default_pillar_height", 10);
-        
-        // Load template settings
-        @SuppressWarnings("unchecked")
-        Map<String, Object> template = (Map<String, Object>) arena.getCustomData().get("template");
-        if (template != null) {
-            center = (Location) template.get("center");
-            if (center == null) {
-                center = new Location(arena.getWorld(), 0, 80, 0);
-            }
-            radius = ((Number) template.getOrDefault("radius", 20.0)).doubleValue();
-            voidY = ((Number) template.getOrDefault("void_y", 0)).intValue();
-            
-            Integer customPillarHeight = (Integer) template.get("pillar_height");
-            if (customPillarHeight != null && customPillarHeight > 0) {
-                pillarHeight = customPillarHeight;
-            }
-        } else {
-            // Fallback to defaults
-            center = new Location(arena.getWorld(), 0, 80, 0);
-            radius = 20.0;
-            voidY = 0;
+        for (Player player : players) {
+            this.alivePlayers.add(player.getUniqueId());
         }
-        
-        // Store void_y in arena customData for easy access by listeners
-        arena.setCustomData("void_y", voidY);
-        
-        lobbySpawn = (Location) arena.getCustomData().get("lobby_spawn");
-        spectatorSpawn = (Location) arena.getCustomData().get("spectator_spawn");
     }
 
     @Override
     public void start() {
         setState(MatchState.STARTING);
 
-        // Reset world to clean state
-        worldManager.resetWorld(arena.getWorld());
-
-        // Generate pillar spawns procedurally
-        generatePillarSpawns();
-
-        // Create pillars at generated positions
-        createPillars();
-
-        // Assign each player to their pillar spawn
-        assignPillarSpawns();
-
-        // Teleport players to their pillars
-        teleportPlayersToPillars();
+        // Teleport players to spawns
+        teleportPlayersToSpawns();
 
         // Start countdown
         startCountdown();
-    }
-
-    private void generatePillarSpawns() {
-        int requiredPlayers = ((Number) arena.getCustomData().getOrDefault("required_players", 2)).intValue();
-        
-        // Generate spawns in a circle
-        generatedPillarSpawns = spawnGenerator.generateSpawns(center, radius, requiredPlayers, arena.getWorld());
-        
-        // Add to arena spawn locations for framework compatibility
-        for (Location spawn : generatedPillarSpawns) {
-            arena.addSpawnLocation(spawn);
-        }
-    }
-
-    private void createPillars() {
-        if (generatedPillarSpawns == null || generatedPillarSpawns.isEmpty()) {
-            plugin.getLogger().warning("No pillar spawns generated for arena " + arena.getName());
-            return;
-        }
-
-        pillarBuilder = new PillarBuilder(arena.getWorld());
-        pillarBuilder.createPillars(generatedPillarSpawns, voidY, pillarHeight);
-    }
-
-    private void assignPillarSpawns() {
-        if (generatedPillarSpawns == null || generatedPillarSpawns.isEmpty()) {
-            return;
-        }
-
-        List<Player> onlinePlayers = getOnlinePlayers();
-        for (int i = 0; i < onlinePlayers.size() && i < generatedPillarSpawns.size(); i++) {
-            Player player = onlinePlayers.get(i);
-            Location spawn = generatedPillarSpawns.get(i);
-            playerPillarSpawns.put(player.getUniqueId(), spawn);
-        }
-    }
-
-    private void teleportPlayersToPillars() {
-        List<Player> onlinePlayers = getOnlinePlayers();
-        for (Player player : onlinePlayers) {
-            Location spawn = playerPillarSpawns.get(player.getUniqueId());
-            if (spawn != null) {
-                player.teleport(spawn);
-                player.setHealth(player.getMaxHealth());
-                player.setFoodLevel(20);
-                player.setSaturation(20.0f);
-                player.setExhaustion(0.0f);
-                player.getInventory().clear();
-            }
-        }
     }
 
     private void startCountdown() {
@@ -182,19 +66,19 @@ public class PillarsMatch extends BaseMatch {
                     }
                     countdown--;
                 } else {
-                    // Select mode and start match
-                    selectMode();
                     setState(MatchState.IN_PROGRESS);
                     startTime = System.currentTimeMillis();
                     
-                    String modeName = getModeDisplayName(activeMode);
+                    // Select random mode
+                    activeMode = selectRandomMode();
+                    
                     for (Player player : onlinePlayers) {
-                        player.sendTitle("§a§lFIGHT!", "§7Mode: §e" + modeName, 0, 20, 20);
+                        player.sendTitle("§a§lFIGHT!", "§7Mode: " + formatModeName(activeMode), 0, 20, 20);
                         player.playSound(player.getLocation(), Sound.ENTITY_WITHER_SPAWN, 1.0f, 1.0f);
                     }
 
-                    // Start mode-specific mechanics
-                    startModeMechanics();
+                    // Apply mode-specific setup
+                    applyModeEffects();
                     
                     // Start item distribution
                     startItemDistribution();
@@ -202,104 +86,78 @@ public class PillarsMatch extends BaseMatch {
                     countdownTask.cancel();
                 }
             }
-        }, 0L, 20L); // Every second
+        }, 0L, 20L);
     }
 
-    private void selectMode() {
+    private RoundMode selectRandomMode() {
         FileConfiguration config = plugin.getConfig();
-        List<RoundMode> enabledModes = new ArrayList<>();
-        List<Integer> weights = new ArrayList<>();
-        
+        Map<RoundMode, Integer> weights = new HashMap<>();
+        int totalWeight = 0;
+
         for (RoundMode mode : RoundMode.values()) {
-            String modePath = "pillars.modes." + mode.name();
-            if (config.getBoolean(modePath + ".enabled", true)) {
-                int weight = config.getInt(modePath + ".weight", 1);
-                if (weight > 0) {
-                    enabledModes.add(mode);
-                    weights.add(weight);
-                }
+            String path = "pillars.modes." + mode.name();
+            boolean enabled = config.getBoolean(path + ".enabled", true);
+            if (enabled) {
+                int weight = config.getInt(path + ".weight", 1);
+                weights.put(mode, weight);
+                totalWeight += weight;
             }
         }
-        
-        if (enabledModes.isEmpty()) {
-            activeMode = RoundMode.NORMAL;
-            return;
+
+        if (totalWeight == 0) {
+            return RoundMode.NORMAL; // Default fallback
         }
-        
-        // Weighted random selection
-        int totalWeight = weights.stream().mapToInt(Integer::intValue).sum();
+
         int random = new Random().nextInt(totalWeight);
-        
-        int currentWeight = 0;
-        for (int i = 0; i < enabledModes.size(); i++) {
-            currentWeight += weights.get(i);
-            if (random < currentWeight) {
-                activeMode = enabledModes.get(i);
-                return;
+        int current = 0;
+
+        for (Map.Entry<RoundMode, Integer> entry : weights.entrySet()) {
+            current += entry.getValue();
+            if (random < current) {
+                return entry.getKey();
             }
         }
-        
-        activeMode = enabledModes.get(0); // Fallback
+
+        return RoundMode.NORMAL;
     }
 
-    private String getModeDisplayName(RoundMode mode) {
+    private String formatModeName(RoundMode mode) {
         switch (mode) {
-            case NORMAL: return "Normal";
-            case RISING_LAVA: return "Rising Lava";
-            case VOID_TELEPORT: return "Void Teleport";
-            case LOW_GRAVITY: return "Low Gravity";
-            case SHUFFLE: return "Shuffle";
-            default: return mode.name();
-        }
-    }
-
-    private void startModeMechanics() {
-        switch (activeMode) {
+            case NORMAL:
+                return "§eNormal";
             case RISING_LAVA:
-                startRisingLava();
-                break;
+                return "§cRising Lava";
+            case VOID_TELEPORT:
+                return "§5Void Teleport";
             case LOW_GRAVITY:
-                applyLowGravity();
-                break;
+                return "§bLow Gravity";
+            case SHUFFLE:
+                return "§6Shuffle";
+            default:
+                return mode.name();
         }
     }
 
-    private void startRisingLava() {
-        FileConfiguration config = plugin.getConfig();
-        int riseIntervalSeconds = config.getInt("pillars.modes.RISING_LAVA.rise_interval", 3);
-        
-        lavaRiser = new LavaRiser(arena, arena.getWorld(), voidY, 
-                generatedPillarSpawns != null ? generatedPillarSpawns : new ArrayList<>(), 
-                riseIntervalSeconds * 20);
-        
-        lavaRiseTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            if (getState() == MatchState.IN_PROGRESS) {
-                lavaRiser.riseLava();
-            } else {
-                if (lavaRiseTask != null) {
-                    lavaRiseTask.cancel();
+    private void applyModeEffects() {
+        switch (activeMode) {
+            case LOW_GRAVITY:
+                for (Player player : getOnlinePlayers()) {
+                    if (alivePlayers.contains(player.getUniqueId())) {
+                        player.addPotionEffect(new PotionEffect(PotionEffectType.JUMP, Integer.MAX_VALUE, 3, false, false));
+                    }
                 }
-            }
-        }, lavaRiser.getRiseInterval(), lavaRiser.getRiseInterval());
-    }
-
-    private void applyLowGravity() {
-        // Use SLOW_FALLING for the floaty feel
-        PotionEffect slowFalling = new PotionEffect(PotionEffectType.SLOW_FALLING, Integer.MAX_VALUE, 0, false, false);
-        
-        // Use LEVITATION with negative amplifier for reduced gravity feel
-        // Note: LEVITATION with amplifier 255 gives slow falling effect
-        // We'll use slow falling as the primary effect
-        for (Player player : alivePlayers) {
-            if (player.isOnline()) {
-                player.addPotionEffect(slowFalling);
-            }
+                break;
+            case RISING_LAVA:
+                startLavaRising();
+                break;
         }
     }
 
     private void startItemDistribution() {
-        long intervalTicks = itemIntervalSeconds * 20L;
-        
+        FileConfiguration config = plugin.getConfig();
+        int intervalSeconds = config.getInt("pillars.item_interval", 5);
+        long intervalTicks = intervalSeconds * 20L;
+
         itemDistributionTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (getState() != MatchState.IN_PROGRESS) {
                 if (itemDistributionTask != null) {
@@ -307,105 +165,146 @@ public class PillarsMatch extends BaseMatch {
                 }
                 return;
             }
-            
+
             distributeItems();
         }, intervalTicks, intervalTicks);
     }
 
-    private void distributeItems() {
-        if (activeMode == RoundMode.SHUFFLE) {
-            shuffleInventories();
-        } else {
-            giveItems();
-        }
-    }
+    private void startLavaRising() {
+        FileConfiguration config = plugin.getConfig();
+        int riseIntervalSeconds = config.getInt("pillars.modes.RISING_LAVA.rise_interval", 3);
+        long riseIntervalTicks = riseIntervalSeconds * 20L;
 
-    private void giveItems() {
-        for (Player player : new ArrayList<>(alivePlayers)) {
-            if (!player.isOnline()) {
-                continue;
-            }
-            
-            ItemStack item = itemPoolManager.getRandomItem();
-            if (item != null) {
-                if (player.getInventory().firstEmpty() == -1) {
-                    // Inventory full, drop at player location
-                    player.getWorld().dropItemNaturally(player.getLocation(), item);
-                } else {
-                    player.getInventory().addItem(item);
+        // Initialize lava riser starting from a low Y level
+        int startY = (Integer) arena.getCustomData().getOrDefault("dq_y", 0) - 10;
+        List<Location> spawns = arena.getSpawnLocations();
+        lavaRiser = new LavaRiser(arena, spawns, startY);
+
+        lavaRiseTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            if (getState() != MatchState.IN_PROGRESS) {
+                if (lavaRiseTask != null) {
+                    lavaRiseTask.cancel();
                 }
+                return;
+            }
+
+            if (lavaRiser != null) {
+                lavaRiser.rise();
+            }
+        }, riseIntervalTicks, riseIntervalTicks);
+    }
+
+    private void distributeItems() {
+        List<Player> alive = getAlivePlayers();
+        
+        if (alive.size() <= 1) {
+            // Game should end, this will be handled by elimination checks
+            return;
+        }
+
+        for (Player player : alive) {
+            if (activeMode == RoundMode.SHUFFLE) {
+                shuffleInventory(player);
+            } else {
+                giveItem(player);
             }
         }
     }
 
-    private void shuffleInventories() {
-        for (Player player : new ArrayList<>(alivePlayers)) {
-            if (!player.isOnline()) {
-                continue;
+    private void giveItem(Player player) {
+        ItemStack item = itemPoolManager.getRandomItem();
+        if (item == null) {
+            return;
+        }
+
+        // Try to add to inventory, drop if full
+        HashMap<Integer, ItemStack> excess = player.getInventory().addItem(item);
+        if (!excess.isEmpty()) {
+            // Drop excess items at player location
+            for (ItemStack excessItem : excess.values()) {
+                player.getWorld().dropItem(player.getLocation(), excessItem);
             }
-            
-            // Clear hotbar
-            for (int i = 0; i < 9; i++) {
-                player.getInventory().setItem(i, null);
-            }
-            
-            // Fill hotbar with random items
-            List<ItemStack> items = itemPoolManager.getRandomItems(9);
-            for (int i = 0; i < Math.min(items.size(), 9); i++) {
-                player.getInventory().setItem(i, items.get(i));
-            }
+        }
+    }
+
+    private void shuffleInventory(Player player) {
+        // Clear hotbar (slots 0-8)
+        for (int i = 0; i < 9; i++) {
+            player.getInventory().setItem(i, null);
+        }
+
+        // Fill hotbar with random items
+        List<ItemStack> items = itemPoolManager.getRandomItems(9);
+        for (int i = 0; i < Math.min(items.size(), 9); i++) {
+            player.getInventory().setItem(i, items.get(i));
         }
     }
 
     public void eliminatePlayer(Player player) {
-        if (!alivePlayers.contains(player)) {
-            return;
+        if (!alivePlayers.contains(player.getUniqueId())) {
+            return; // Already eliminated
         }
-        
-        alivePlayers.remove(player);
-        
-        // Teleport to spectator spawn
-        if (spectatorSpawn != null) {
-            player.teleport(spectatorSpawn);
-        }
-        
-        // Clear effects
-        player.getActivePotionEffects().clear();
-        
+
+        alivePlayers.remove(player.getUniqueId());
+
+        // Remove effects
+        player.removePotionEffect(PotionEffectType.JUMP);
+
         // Check for winner
-        if (alivePlayers.size() <= 1) {
-            Player winner = alivePlayers.isEmpty() ? null : alivePlayers.get(0);
-            end(winner);
+        List<Player> remaining = getAlivePlayers();
+        if (remaining.size() == 1) {
+            end(remaining.get(0));
+        } else if (remaining.isEmpty()) {
+            end(null);
         }
+    }
+
+    public List<Player> getAlivePlayers() {
+        List<Player> alive = new ArrayList<>();
+        for (UUID uuid : alivePlayers) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                alive.add(player);
+            }
+        }
+        return alive;
+    }
+
+    public boolean isAlive(Player player) {
+        return alivePlayers.contains(player.getUniqueId());
     }
 
     public RoundMode getActiveMode() {
         return activeMode;
     }
 
-    public boolean isPlayerAlive(Player player) {
-        return alivePlayers.contains(player);
-    }
+    public boolean canVoidTeleport(Player player) {
+        if (activeMode != RoundMode.VOID_TELEPORT) {
+            return false;
+        }
 
-    public Location getPlayerPillarSpawn(Player player) {
-        return playerPillarSpawns.get(player.getUniqueId());
-    }
-
-    public boolean canTeleport(Player player) {
-        UUID uuid = player.getUniqueId();
-        if (!voidTeleportCooldowns.containsKey(uuid)) {
+        Long lastTeleport = voidTeleportCooldowns.get(player.getUniqueId());
+        if (lastTeleport == null) {
             return true;
         }
-        
+
         FileConfiguration config = plugin.getConfig();
         int cooldownSeconds = config.getInt("pillars.modes.VOID_TELEPORT.cooldown_seconds", 5);
-        long cooldownMillis = cooldownSeconds * 1000L;
+        long cooldownMs = cooldownSeconds * 1000L;
         
-        return System.currentTimeMillis() - voidTeleportCooldowns.get(uuid) >= cooldownMillis;
+        return (System.currentTimeMillis() - lastTeleport) >= cooldownMs;
     }
 
-    public void setTeleportCooldown(Player player) {
+    public void setVoidTeleportCooldown(Player player) {
         voidTeleportCooldowns.put(player.getUniqueId(), System.currentTimeMillis());
+    }
+
+    public void setLavaRiser(LavaRiser lavaRiser) {
+        this.lavaRiser = lavaRiser;
+    }
+
+    public void setLavaRiseTask(BukkitTask task) {
+        this.lavaRiseTask = task;
     }
 
     @Override
@@ -416,7 +315,7 @@ public class PillarsMatch extends BaseMatch {
 
         setState(MatchState.ENDING);
 
-        // Cancel tasks
+        // Cancel all tasks
         if (countdownTask != null) {
             countdownTask.cancel();
         }
@@ -427,10 +326,20 @@ public class PillarsMatch extends BaseMatch {
             lavaRiseTask.cancel();
         }
 
+        // Clean up mode-specific effects
+        for (Player player : getOnlinePlayers()) {
+            player.removePotionEffect(PotionEffectType.JUMP);
+        }
+
+        // Clean up lava if present
+        if (lavaRiser != null) {
+            lavaRiser.cleanup();
+        }
+
         // Send end messages
-        List<Player> allPlayers = getOnlinePlayers();
+        List<Player> onlinePlayers = getOnlinePlayers();
         if (winner != null) {
-            for (Player player : allPlayers) {
+            for (Player player : onlinePlayers) {
                 if (player.equals(winner)) {
                     player.sendTitle("§a§lVICTORY!", "§7You won the match!", 0, 60, 20);
                 } else {
@@ -439,53 +348,22 @@ public class PillarsMatch extends BaseMatch {
             }
         }
 
-        // Clean up
-        cleanup();
-
-        // Teleport players back
-        Location teleportLocation = lobbySpawn;
-        if (teleportLocation == null) {
+        // Teleport players back to spawn
+        if (!onlinePlayers.isEmpty()) {
             FileConfiguration config = plugin.getConfig();
             String spawnWorldName = config.getString("settings.default_spawn_world", "world");
+            Location spawnLocation;
+            
             if (Bukkit.getWorld(spawnWorldName) != null) {
-                teleportLocation = Bukkit.getWorld(spawnWorldName).getSpawnLocation();
-            } else if (!allPlayers.isEmpty()) {
-                teleportLocation = allPlayers.get(0).getWorld().getSpawnLocation();
+                spawnLocation = Bukkit.getWorld(spawnWorldName).getSpawnLocation();
+            } else {
+                spawnLocation = onlinePlayers.get(0).getWorld().getSpawnLocation();
             }
-        }
-        
-        if (teleportLocation != null && !allPlayers.isEmpty()) {
-            teleportPlayersToSpawn(teleportLocation);
-        }
-
-        // Clear effects from all players
-        for (Player player : allPlayers) {
-            player.getActivePotionEffects().clear();
+            
+            teleportPlayersToSpawn(spawnLocation);
         }
 
         // Notify registry to release arena and unregister match
         plugin.getMinigameRegistry().onMatchEnd(this);
-    }
-
-    private void cleanup() {
-        // Remove pillars (though world reset will clear these anyway)
-        if (pillarBuilder != null) {
-            pillarBuilder.removePillars();
-        }
-        
-        // Clean up lava
-        if (lavaRiser != null) {
-            lavaRiser.restoreBlocks();
-        }
-        
-        // Reset world for next match (clears all blocks and entities)
-        worldManager.resetWorld(arena.getWorld());
-        
-        // Clear generated spawns
-        generatedPillarSpawns.clear();
-    }
-
-    public LavaRiser getLavaRiser() {
-        return lavaRiser;
     }
 }

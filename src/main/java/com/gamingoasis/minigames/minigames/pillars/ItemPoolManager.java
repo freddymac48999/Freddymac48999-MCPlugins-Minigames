@@ -1,9 +1,10 @@
 package com.gamingoasis.minigames.minigames.pillars;
 
-import com.gamingoasis.minigames.MinigamePlugin;
+import com.gamingoasis.minigames.framework.config.ConfigManager;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,18 +12,20 @@ import java.util.Random;
 import java.util.logging.Level;
 
 /**
- * Manages the item pool for Pillars of Fortune minigame
+ * Manages the item pool loaded from an external file
  */
 public class ItemPoolManager {
-    private final MinigamePlugin plugin;
+    private static final Random random = new Random();
+    
+    private final Plugin plugin;
+    private final ConfigManager configManager;
     private final String itemPoolFile;
     private List<Material> itemPool;
-    private final Random random;
 
-    public ItemPoolManager(MinigamePlugin plugin, String itemPoolFile) {
+    public ItemPoolManager(Plugin plugin, ConfigManager configManager, String itemPoolFile) {
         this.plugin = plugin;
+        this.configManager = configManager;
         this.itemPoolFile = itemPoolFile;
-        this.random = new Random();
         this.itemPool = new ArrayList<>();
         loadItemPool();
     }
@@ -31,78 +34,59 @@ public class ItemPoolManager {
      * Loads the item pool from the configuration file
      */
     public void loadItemPool() {
+        FileConfiguration config = configManager.getConfig(itemPoolFile);
         itemPool.clear();
-        
-        try {
-            FileConfiguration config = plugin.getConfigManager().getConfig(itemPoolFile);
-            List<String> itemNames = config.getStringList("items");
-            
-            for (String itemName : itemNames) {
-                try {
-                    Material material = Material.valueOf(itemName.toUpperCase().trim());
-                    itemPool.add(material);
-                } catch (IllegalArgumentException e) {
-                    plugin.getLogger().warning("Invalid item material in item pool: " + itemName);
-                }
+
+        List<String> itemStrings = config.getStringList("items");
+        for (String itemString : itemStrings) {
+            try {
+                Material material = Material.valueOf(itemString.toUpperCase());
+                itemPool.add(material);
+            } catch (IllegalArgumentException e) {
+                plugin.getLogger().warning("Invalid material in item pool: " + itemString);
             }
-            
-            if (itemPool.isEmpty()) {
-                plugin.getLogger().warning("Item pool is empty! Add items to " + itemPoolFile);
-            } else {
-                plugin.getLogger().info("Loaded " + itemPool.size() + " items into the item pool");
-            }
-        } catch (Exception e) {
-            plugin.getLogger().log(Level.SEVERE, "Error loading item pool from " + itemPoolFile, e);
+        }
+
+        if (itemPool.isEmpty()) {
+            plugin.getLogger().warning("Item pool is empty! No items will be distributed.");
+        } else {
+            plugin.getLogger().info("Loaded " + itemPool.size() + " items into the pool");
         }
     }
 
     /**
      * Gets a random item from the pool
-     * @return A random ItemStack, or null if pool is empty
      */
     public ItemStack getRandomItem() {
         if (itemPool.isEmpty()) {
             return null;
         }
-        
         Material material = itemPool.get(random.nextInt(itemPool.size()));
         return new ItemStack(material, 1);
     }
 
     /**
-     * Gets a list of random items for shuffling
-     * @param count Number of items to get
-     * @return List of random ItemStacks
+     * Gets multiple random items from the pool
      */
     public List<ItemStack> getRandomItems(int count) {
         List<ItemStack> items = new ArrayList<>();
-        
-        if (itemPool.isEmpty()) {
-            return items;
-        }
-        
         for (int i = 0; i < count; i++) {
-            Material material = itemPool.get(random.nextInt(itemPool.size()));
-            items.add(new ItemStack(material, 1));
+            ItemStack item = getRandomItem();
+            if (item != null) {
+                items.add(item);
+            }
         }
-        
         return items;
     }
 
     /**
-     * Reloads the item pool from disk
+     * Reloads the item pool from the file
      */
     public void reload() {
-        // Reload the config file first
-        plugin.getConfigManager().reloadConfig(itemPoolFile);
         loadItemPool();
     }
 
-    /**
-     * Gets the current item pool size
-     * @return Number of items in the pool
-     */
-    public int getPoolSize() {
-        return itemPool.size();
+    public boolean isEmpty() {
+        return itemPool.isEmpty();
     }
 }

@@ -14,13 +14,12 @@ sumo:
   shrink_interval: 5
 
 pillars:
-  # Seconds between item distributions
+  # Time in seconds between item distributions
   item_interval: 5
-  # Item pool file location
+  # Path to item pool file
   item_pool_file: "itempools/pillars.yml"
-  # Default height of bedrock pillars (from void_y to spawn)
-  default_pillar_height: 10
-  # Round mode configuration
+  
+  # Round mode configurations
   modes:
     NORMAL:
       enabled: true
@@ -28,14 +27,14 @@ pillars:
     RISING_LAVA:
       enabled: true
       weight: 5
-      # Seconds between lava rises
+      # Time in seconds between each lava rise
       rise_interval: 3
     VOID_TELEPORT:
       enabled: true
       weight: 8
-      # Y level threshold for teleport (relative to void_y)
+      # Y level threshold for teleport (below void_y)
       teleport_threshold: -10
-      # Cooldown in seconds before player can teleport again
+      # Cooldown in seconds between void teleports
       cooldown_seconds: 5
       # Damage penalty when teleported back
       penalty_damage: 2.0

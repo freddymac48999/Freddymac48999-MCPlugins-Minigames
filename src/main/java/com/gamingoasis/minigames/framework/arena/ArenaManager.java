@@ -61,14 +61,17 @@ public class ArenaManager {
     }
 
     /**
-     * Gets an arena by name
+     * Gets a specific arena by name for a minigame type
      */
-    public Arena getArena(String arenaName) {
-        for (List<Arena> arenas : arenasByType.values()) {
-            for (Arena arena : arenas) {
-                if (arena.getName().equals(arenaName)) {
-                    return arena;
-                }
+    public Arena getArena(String minigameType, String arenaName) {
+        List<Arena> arenas = arenasByType.get(minigameType);
+        if (arenas == null) {
+            return null;
+        }
+
+        for (Arena arena : arenas) {
+            if (arena.getName().equals(arenaName)) {
+                return arena;
             }
         }
         return null;
