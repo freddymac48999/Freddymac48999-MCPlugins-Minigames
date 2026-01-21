@@ -6,6 +6,7 @@ import com.gamingoasis.minigames.framework.queue.QueueManager;
 import com.gamingoasis.minigames.framework.registry.MinigameRegistry;
 import com.gamingoasis.minigames.framework.minigame.Minigame;
 import com.gamingoasis.minigames.minigames.pillars.PillarsMinigame;
+import com.gamingoasis.minigames.minigames.sumo.SumoMinigame;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -66,6 +67,11 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
         // Handle pillars-specific commands
         if (minigame instanceof PillarsMinigame) {
             return handlePillarsCommand(player, (PillarsMinigame) minigame, args);
+        }
+
+        // Handle sumo-specific commands
+        if (minigame instanceof SumoMinigame) {
+            return handleSumoCommand(player, (SumoMinigame) minigame, args);
         }
 
         if (args.length == 1) {
@@ -193,6 +199,9 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
             Minigame minigame = registry.getMinigameByCommand(args[0]);
             if (minigame instanceof PillarsMinigame) {
                 return handlePillarsTabComplete(sender, args);
+            }
+            if (minigame instanceof SumoMinigame) {
+                return handleSumoTabComplete(sender, args);
             }
         }
 
@@ -378,6 +387,177 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
         player.sendMessage("§aCreated arena configuration: §e" + arenaName);
         player.sendMessage("§7Type: §e" + arenaType + " §7(" + spawnCount + " spawns)");
         player.sendMessage("§7Edit the config file to set world name and spawn locations:");
+        player.sendMessage("§7Location: §eplugins/" + plugin.getName() + "/" + configFile);
+        player.sendMessage("§7After editing, use §e/mg reload §7to load the arena.");
+
+        return true;
+    }
+
+    private boolean handleSumoCommand(Player player, SumoMinigame sumo, String[] args) {
+        if (args.length == 1) {
+            // Show sumo-specific help
+            player.sendMessage("§6=== Sumo Arena ===");
+            player.sendMessage("§7/mg sumo join <type> - Join an arena queue");
+            player.sendMessage("§7  Types: type1 (1v1), type2 (4 FFA)");
+            player.sendMessage("§7/mg sumo leave - Leave queue");
+            if (player.hasPermission("minigames.admin") || player.isOp()) {
+                player.sendMessage("§7/mg sumo create <name> <type> - Create arena config");
+            }
+            return true;
+        }
+
+        String action = args[1].toLowerCase();
+
+        // Admin commands
+        if (player.hasPermission("minigames.admin") || player.isOp()) {
+            if (action.equals("create")) {
+                return handleSumoCreate(player, args);
+            }
+        }
+
+        // Player commands
+        if (action.equals("join")) {
+            if (args.length < 3) {
+                player.sendMessage("§cUsage: /mg sumo join <type1|type2>");
+                return true;
+            }
+
+            String arenaType = args[2].toLowerCase();
+            if (!arenaType.equals("type1") && !arenaType.equals("type2")) {
+                player.sendMessage("§cInvalid arena type! Use: type1 (1v1) or type2 (4 FFA)");
+                return true;
+            }
+
+            if (matchManager.isInMatch(player)) {
+                player.sendMessage("§cYou are already in a match!");
+                return true;
+            }
+
+            if (sumo.isInQueue(player)) {
+                player.sendMessage("§cYou are already in a queue!");
+                return true;
+            }
+
+            if (sumo.joinArenaQueue(player, arenaType)) {
+                int queueSize = sumo.getQueueSize(arenaType);
+                int required = com.gamingoasis.minigames.minigames.sumo.SumoConfig.getRequiredPlayers(arenaType);
+                player.sendMessage("§aYou have joined " + arenaType + " queue!");
+                player.sendMessage("§7Players in queue: §a" + queueSize + "§7/§a" + required);
+            } else {
+                player.sendMessage("§cFailed to join the queue!");
+            }
+            return true;
+        }
+
+        if (action.equals("leave")) {
+            if (sumo.leaveQueue(player)) {
+                player.sendMessage("§aYou have left the queue!");
+            } else {
+                player.sendMessage("§cYou are not in a queue!");
+            }
+            return true;
+        }
+
+        player.sendMessage("§cUnknown action: " + action);
+        return true;
+    }
+
+    private List<String> handleSumoTabComplete(CommandSender sender, String[] args) {
+        List<String> completions = new ArrayList<>();
+
+        if (args.length == 2) {
+            completions.add("join");
+            completions.add("leave");
+            if (sender.hasPermission("minigames.admin") || sender.isOp()) {
+                completions.add("create");
+            }
+        } else if (args.length == 3 && args[1].equalsIgnoreCase("join")) {
+            completions.add("type1");
+            completions.add("type2");
+        } else if (args.length == 3 && args[1].equalsIgnoreCase("create")) {
+            // No completions for arena name (user must type it)
+        } else if (args.length == 4 && args[1].equalsIgnoreCase("create")) {
+            completions.add("type1");
+            completions.add("type2");
+        }
+
+        String current = args[args.length - 1].toLowerCase();
+        return completions.stream()
+                .filter(s -> s.toLowerCase().startsWith(current))
+                .collect(Collectors.toList());
+    }
+
+    private boolean handleSumoCreate(Player player, String[] args) {
+        if (args.length < 4) {
+            player.sendMessage("§cUsage: /mg sumo create <ARENANAME> <ARENATYPE>");
+            player.sendMessage("§7Arena types: type1 (1v1), type2 (4 FFA)");
+            return true;
+        }
+
+        String arenaName = args[2];
+        String arenaType = args[3].toLowerCase();
+
+        // Validate arena type
+        int spawnCount;
+        switch (arenaType) {
+            case "type1":
+                spawnCount = 2;  // 1v1
+                break;
+            case "type2":
+                spawnCount = 4;  // 4 FFA
+                break;
+            default:
+                player.sendMessage("§cInvalid arena type! Use: type1 or type2");
+                return true;
+        }
+
+        // Get the arena file path
+        String arenasDir = "arenas/sumo";
+        String configFile = arenasDir + "/" + arenaName + ".yml";
+        
+        // Check if arena already exists
+        java.io.File arenaFile = new java.io.File(plugin.getDataFolder(), configFile);
+        if (arenaFile.exists()) {
+            player.sendMessage("§cAn arena with the name '" + arenaName + "' already exists!");
+            return true;
+        }
+
+        // Create the arena configuration
+        org.bukkit.configuration.file.FileConfiguration config = plugin.getConfigManager().getConfig(configFile);
+
+        // Set world to empty string (blank)
+        config.set("world", "");
+
+        // Create spawns list with default values
+        java.util.List<java.util.Map<String, Object>> spawnsList = new java.util.ArrayList<>();
+        for (int i = 0; i < spawnCount; i++) {
+            java.util.Map<String, Object> spawnMap = new java.util.HashMap<>();
+            spawnMap.put("x", 0.0);
+            spawnMap.put("y", 0.0);
+            spawnMap.put("z", 0.0);
+            spawnMap.put("yaw", 0.0);
+            spawnMap.put("pitch", 0.0);
+            spawnsList.add(spawnMap);
+        }
+        config.set("spawns", spawnsList);
+
+        // Create platform section with default values
+        org.bukkit.configuration.ConfigurationSection platformSection = config.createSection("platform");
+        org.bukkit.configuration.ConfigurationSection corner1Section = platformSection.createSection("corner1");
+        corner1Section.set("x", 0);
+        corner1Section.set("z", 0);
+        org.bukkit.configuration.ConfigurationSection corner2Section = platformSection.createSection("corner2");
+        corner2Section.set("x", 0);
+        corner2Section.set("z", 0);
+        platformSection.set("floor_y", 0);
+        platformSection.set("dq_y", 0);
+
+        // Save the config
+        plugin.getConfigManager().saveConfig(config, configFile);
+
+        player.sendMessage("§aCreated arena configuration: §e" + arenaName);
+        player.sendMessage("§7Type: §e" + arenaType + " §7(" + spawnCount + " spawns)");
+        player.sendMessage("§7Edit the config file to set world name, spawn locations, and platform:");
         player.sendMessage("§7Location: §eplugins/" + plugin.getName() + "/" + configFile);
         player.sendMessage("§7After editing, use §e/mg reload §7to load the arena.");
 

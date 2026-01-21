@@ -20,13 +20,15 @@ public class SumoMatch extends BaseMatch {
     private static final int DEFAULT_SHRINK_INTERVAL = 5; // seconds
 
     private final MinigamePlugin plugin;
+    private final SumoMinigame sumoMinigame;
     private PlatformShrinker platformShrinker;
     private BukkitTask countdownTask;
     private BukkitTask shrinkTask;
 
-    public SumoMatch(Arena arena, List<Player> players, MinigamePlugin plugin) {
+    public SumoMatch(Arena arena, List<Player> players, MinigamePlugin plugin, SumoMinigame sumoMinigame) {
         super(arena, players);
         this.plugin = plugin;
+        this.sumoMinigame = sumoMinigame;
     }
 
     @Override
@@ -153,6 +155,28 @@ public class SumoMatch extends BaseMatch {
 
         // Teleport players back to spawn
         if (!onlinePlayers.isEmpty()) {
+            // Reset all player states before teleporting
+            for (Player player : onlinePlayers) {
+                // Clear all potion effects
+                for (org.bukkit.potion.PotionEffect effect : player.getActivePotionEffects()) {
+                    player.removePotionEffect(effect.getType());
+                }
+                
+                // Extinguish fire
+                player.setFireTicks(0);
+                
+                // Reset food and saturation
+                player.setFoodLevel(20);
+                player.setSaturation(20);
+                player.setExhaustion(0);
+                
+                // Reset health to max
+                player.setHealth(player.getMaxHealth());
+                
+                // Reset fall distance to prevent fall damage
+                player.setFallDistance(0);
+            }
+            
             FileConfiguration config = plugin.getConfig();
             String spawnWorldName = config.getString("settings.default_spawn_world", "world");
             Location spawnLocation;
@@ -165,10 +189,32 @@ public class SumoMatch extends BaseMatch {
             }
             
             teleportPlayersToSpawn(spawnLocation);
+            
+            // Reset fall distance and ensure fire is out again after teleport as a safety measure
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                for (Player player : onlinePlayers) {
+                    if (player.isOnline()) {
+                        player.setFallDistance(0);
+                        player.setFireTicks(0);
+                        // Ensure health is still max
+                        if (player.getHealth() < player.getMaxHealth()) {
+                            player.setHealth(player.getMaxHealth());
+                        }
+                    }
+                }
+            }, 1L);
         }
 
+        // Delay notification to ensure arena is fully released
         // Notify registry to release arena and unregister match
         plugin.getMinigameRegistry().onMatchEnd(this);
+        
+        // Notify SumoMinigame that arena is available to trigger queue check
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (sumoMinigame != null) {
+                sumoMinigame.onArenaAvailable(arena.getName());
+            }
+        }, 5L); // Small delay to ensure arena is released
     }
 
     public PlatformShrinker getPlatformShrinker() {
