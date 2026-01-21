@@ -4,8 +4,8 @@ import com.gamingoasis.minigames.MinigamePlugin;
 import com.gamingoasis.minigames.framework.arena.Arena;
 import com.gamingoasis.minigames.framework.match.BaseMatch;
 import com.gamingoasis.minigames.framework.match.MatchState;
+import com.gamingoasis.minigames.framework.util.ExitHandler;
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
@@ -26,7 +26,11 @@ public class SumoMatch extends BaseMatch {
     private BukkitTask shrinkTask;
 
     public SumoMatch(Arena arena, List<Player> players, MinigamePlugin plugin, SumoMinigame sumoMinigame) {
-        super(arena, players);
+        super(arena, players, 
+              plugin.getExitHandler(), 
+              plugin.getInventoryManager(), 
+              plugin.getTeleportManager(), 
+              plugin.getCountdownManager());
         this.plugin = plugin;
         this.sumoMinigame = sumoMinigame;
     }
@@ -45,40 +49,19 @@ public class SumoMatch extends BaseMatch {
     private void startCountdown() {
         List<Player> onlinePlayers = getOnlinePlayers();
         
-        countdownTask = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
-            private int countdown = COUNTDOWN_SECONDS;
-
-            @Override
-            public void run() {
-                if (countdown > 0) {
-                    // Send countdown message and sound
-                    String message = "§6§l" + countdown;
-                    for (Player player : onlinePlayers) {
-                        player.sendTitle(message, "", 0, 20, 10);
-                        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 1.0f);
-                    }
-                    countdown--;
-                } else {
-                    // Start the match
-                    setState(MatchState.IN_PROGRESS);
-                    startTime = System.currentTimeMillis();
-                    
-                    for (Player player : onlinePlayers) {
-                        player.sendTitle("§a§lFIGHT!", "", 0, 20, 20);
-                        player.playSound(player.getLocation(), Sound.ENTITY_WITHER_SPAWN, 1.0f, 1.0f);
-                    }
-
-                    // Start platform shrinking after delay
-                    startPlatformShrinking();
-                    
-                    countdownTask.cancel();
-                }
-            }
-        }, 0L, 20L); // Every second
+        countdownTask = countdownManager.startCountdown(onlinePlayers, COUNTDOWN_SECONDS, () -> {
+            // Countdown complete - start the match
+            setState(MatchState.IN_PROGRESS);
+            startTime = System.currentTimeMillis();
+            
+            // Start platform shrinking after delay
+            startPlatformShrinking();
+        });
     }
 
     private void startPlatformShrinking() {
         // Get platform data from arena
+        @SuppressWarnings("unchecked")
         Map<String, Object> platformData = (Map<String, Object>) arena.getCustomData("platform");
         if (platformData == null) {
             plugin.getLogger().warning("No platform data found for arena " + arena.getName() + " - platform shrinking disabled");
@@ -135,75 +118,10 @@ public class SumoMatch extends BaseMatch {
             shrinkTask.cancel();
         }
 
-        // Send end messages
-        List<Player> onlinePlayers = getOnlinePlayers();
-        if (winner != null) {
-            for (Player player : onlinePlayers) {
-                if (player.equals(winner)) {
-                    player.sendTitle("§a§lVICTORY!", "§7You won the match!", 0, 60, 20);
-                } else {
-                    player.sendTitle("§c§lDEFEAT", "§7Better luck next time!", 0, 60, 20);
-                }
-            }
-        }
+        // Send end messages and exit players (using framework helper)
+        sendEndMessagesAndExit(winner);
 
-        // Restore platform before teleporting players
-        if (platformShrinker != null) {
-            plugin.getLogger().info("Restoring platform for arena " + arena.getName());
-            platformShrinker.restorePlatform();
-        }
-
-        // Teleport players back to spawn
-        if (!onlinePlayers.isEmpty()) {
-            // Reset all player states before teleporting
-            for (Player player : onlinePlayers) {
-                // Clear all potion effects
-                for (org.bukkit.potion.PotionEffect effect : player.getActivePotionEffects()) {
-                    player.removePotionEffect(effect.getType());
-                }
-                
-                // Extinguish fire
-                player.setFireTicks(0);
-                
-                // Reset food and saturation
-                player.setFoodLevel(20);
-                player.setSaturation(20);
-                player.setExhaustion(0);
-                
-                // Reset health to max
-                player.setHealth(player.getMaxHealth());
-                
-                // Reset fall distance to prevent fall damage
-                player.setFallDistance(0);
-            }
-            
-            FileConfiguration config = plugin.getConfig();
-            String spawnWorldName = config.getString("settings.default_spawn_world", "world");
-            Location spawnLocation;
-            
-            if (Bukkit.getWorld(spawnWorldName) != null) {
-                spawnLocation = Bukkit.getWorld(spawnWorldName).getSpawnLocation();
-            } else {
-                // Fallback to first online player's world if default spawn world doesn't exist
-                spawnLocation = onlinePlayers.get(0).getWorld().getSpawnLocation();
-            }
-            
-            teleportPlayersToSpawn(spawnLocation);
-            
-            // Reset fall distance and ensure fire is out again after teleport as a safety measure
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                for (Player player : onlinePlayers) {
-                    if (player.isOnline()) {
-                        player.setFallDistance(0);
-                        player.setFireTicks(0);
-                        // Ensure health is still max
-                        if (player.getHealth() < player.getMaxHealth()) {
-                            player.setHealth(player.getMaxHealth());
-                        }
-                    }
-                }
-            }, 1L);
-        }
+        // Note: Platform restoration removed - each arena has its own world, no need to restore
 
         // Delay notification to ensure arena is fully released
         // Notify registry to release arena and unregister match

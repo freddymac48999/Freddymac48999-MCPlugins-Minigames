@@ -104,7 +104,7 @@ public class SumoMinigame implements Minigame {
     @Override
     public void onEnable() {
         // Register sumo-specific listeners
-        listener = new SumoListener(plugin.getMatchManager(), registry, plugin);
+        listener = new SumoListener(plugin.getMatchManager(), plugin, plugin.getExitHandler());
         plugin.getServer().getPluginManager().registerEvents(listener, plugin);
     }
 

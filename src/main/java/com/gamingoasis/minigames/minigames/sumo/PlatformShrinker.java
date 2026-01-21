@@ -23,11 +23,22 @@ public class PlatformShrinker {
 
     public PlatformShrinker(Arena arena, Map<String, Object> platformData) {
         this.arena = arena;
-        this.originalMinX = (Integer) platformData.get("min_x");
-        this.originalMaxX = (Integer) platformData.get("max_x");
-        this.originalMinZ = (Integer) platformData.get("min_z");
-        this.originalMaxZ = (Integer) platformData.get("max_z");
-        this.floorY = (Integer) platformData.get("floor_y");
+        @SuppressWarnings("unchecked")
+        Integer minX = (Integer) platformData.get("min_x");
+        @SuppressWarnings("unchecked")
+        Integer maxX = (Integer) platformData.get("max_x");
+        @SuppressWarnings("unchecked")
+        Integer minZ = (Integer) platformData.get("min_z");
+        @SuppressWarnings("unchecked")
+        Integer maxZ = (Integer) platformData.get("max_z");
+        @SuppressWarnings("unchecked")
+        Integer floorY = (Integer) platformData.get("floor_y");
+        
+        this.originalMinX = minX != null ? minX : 0;
+        this.originalMaxX = maxX != null ? maxX : 0;
+        this.originalMinZ = minZ != null ? minZ : 0;
+        this.originalMaxZ = maxZ != null ? maxZ : 0;
+        this.floorY = floorY != null ? floorY : 0;
         this.shrinkIteration = 0;
         this.originalBlocks = new HashMap<>();
         this.originalBlocksCaptured = false;

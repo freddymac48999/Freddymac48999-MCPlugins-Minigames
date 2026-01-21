@@ -54,6 +54,7 @@ public class ArenaStateManager {
 
                 // Determine Y range - save a reasonable height above and below
                 Object dqYObj = arena.getCustomData("dq_y");
+                @SuppressWarnings("unchecked")
                 int dqY = (dqYObj != null) ? (Integer) dqYObj : 0;
                 int minY = Math.min(dqY - 20, 0); // Save 20 blocks below DQ or to bedrock
                 int maxY = 320; // Maximum build height
@@ -139,6 +140,7 @@ public class ArenaStateManager {
         // This ensures flowing fluids don't persist after restoration
         // Extend the clearing area beyond bounds to catch fluids that spread outside
         Object dqYObj = arena.getCustomData("dq_y");
+        @SuppressWarnings("unchecked")
         int dqY = (dqYObj != null) ? (Integer) dqYObj : 0;
         int minY = Math.min(dqY - 20, -64); // Clear 20 blocks below DQ or to bedrock
         int maxY = 320; // Maximum build height

@@ -1,6 +1,7 @@
 package com.gamingoasis.minigames.framework.match;
 
 import com.gamingoasis.minigames.framework.arena.Arena;
+import com.gamingoasis.minigames.framework.util.*;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -15,8 +16,16 @@ public abstract class BaseMatch {
     protected final List<UUID> players;
     protected MatchState state;
     protected long startTime;
+    
+    // Framework managers
+    protected final ExitHandler exitHandler;
+    protected final InventoryManager inventoryManager;
+    protected final TeleportManager teleportManager;
+    protected final CountdownManager countdownManager;
 
-    public BaseMatch(Arena arena, List<Player> players) {
+    public BaseMatch(Arena arena, List<Player> players, ExitHandler exitHandler, 
+                     InventoryManager inventoryManager, TeleportManager teleportManager, 
+                     CountdownManager countdownManager) {
         this.matchId = UUID.randomUUID().toString();
         this.arena = arena;
         this.players = new ArrayList<>();
@@ -25,6 +34,11 @@ public abstract class BaseMatch {
         }
         this.state = MatchState.WAITING;
         this.startTime = 0;
+        
+        this.exitHandler = exitHandler;
+        this.inventoryManager = inventoryManager;
+        this.teleportManager = teleportManager;
+        this.countdownManager = countdownManager;
     }
 
     public String getMatchId() {
@@ -92,30 +106,66 @@ public abstract class BaseMatch {
     }
 
     /**
-     * Teleports all players to their spawn locations
+     * Teleports all players to their arena spawn locations
+     * Clears and saves inventories, resets player state
      */
     protected void teleportPlayersToSpawns() {
-        List<Location> spawns = arena.getSpawnLocations();
         List<Player> onlinePlayers = getOnlinePlayers();
         
-        for (int i = 0; i < onlinePlayers.size() && i < spawns.size(); i++) {
-            Player player = onlinePlayers.get(i);
-            player.teleport(spawns.get(i));
-            // Set full health and hunger when entering arena
-            player.setHealth(player.getMaxHealth());
-            player.setFoodLevel(20);
-            player.setSaturation(20.0f);
-            player.setExhaustion(0.0f);
+        // Save and clear inventories for all players
+        for (Player player : onlinePlayers) {
+            inventoryManager.saveAndClearInventory(player);
         }
+        
+        // Teleport to arena spawns (resets state automatically)
+        teleportManager.teleportToArenaSpawns(onlinePlayers, arena);
     }
 
     /**
-     * Teleports all players back to world spawn
+     * Teleports all players to spawn/lobby using exit handler
+     * Restores inventories and resets state
      */
-    protected void teleportPlayersToSpawn(Location spawnLocation) {
+    protected void teleportPlayersToSpawn() {
         for (Player player : getOnlinePlayers()) {
             if (player.isOnline()) {
-                player.teleport(spawnLocation);
+                exitHandler.exitPlayer(player, ExitHandler.ExitReason.LOSS, this);
+            }
+        }
+    }
+    
+    /**
+     * Gets the spawn location from config
+     * 
+     * @return The spawn location
+     */
+    protected Location getSpawnLocation() {
+        return teleportManager.getSpawnLocation();
+    }
+    
+    /**
+     * Sends victory/defeat messages to all players and exits them
+     * Helper method to eliminate duplicate code in match end() methods
+     * 
+     * @param winner The winning player, or null if no winner
+     */
+    protected void sendEndMessagesAndExit(Player winner) {
+        List<Player> onlinePlayers = getOnlinePlayers();
+        if (winner != null) {
+            for (Player player : onlinePlayers) {
+                if (player.equals(winner)) {
+                    player.sendTitle("§a§lVICTORY!", "§7You won the match!", 0, 60, 20);
+                    // Winner exits with WIN reason
+                    exitHandler.exitPlayer(player, ExitHandler.ExitReason.WIN, this);
+                } else {
+                    player.sendTitle("§c§lDEFEAT", "§7Better luck next time!", 0, 60, 20);
+                    // Losers exit with LOSS reason
+                    exitHandler.exitPlayer(player, ExitHandler.ExitReason.LOSS, this);
+                }
+            }
+        } else {
+            // No winner - all players lose
+            for (Player player : onlinePlayers) {
+                exitHandler.exitPlayer(player, ExitHandler.ExitReason.LOSS, this);
             }
         }
     }

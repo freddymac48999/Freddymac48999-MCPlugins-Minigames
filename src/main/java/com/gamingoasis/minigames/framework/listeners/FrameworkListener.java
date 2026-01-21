@@ -4,6 +4,7 @@ import com.gamingoasis.minigames.framework.match.MatchManager;
 import com.gamingoasis.minigames.framework.match.MatchState;
 import com.gamingoasis.minigames.framework.queue.QueueManager;
 import com.gamingoasis.minigames.framework.match.BaseMatch;
+import com.gamingoasis.minigames.framework.util.ExitHandler;
 import com.gamingoasis.minigames.minigames.pillars.PillarsMatch;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -16,10 +17,12 @@ import org.bukkit.event.player.PlayerQuitEvent;
 public class FrameworkListener implements Listener {
     private final QueueManager queueManager;
     private final MatchManager matchManager;
+    private final ExitHandler exitHandler;
 
-    public FrameworkListener(QueueManager queueManager, MatchManager matchManager) {
+    public FrameworkListener(QueueManager queueManager, MatchManager matchManager, ExitHandler exitHandler) {
         this.queueManager = queueManager;
         this.matchManager = matchManager;
+        this.exitHandler = exitHandler;
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -32,6 +35,15 @@ public class FrameworkListener implements Listener {
         // Handle player leaving a match
         BaseMatch match = matchManager.getMatch(player);
         if (match != null) {
+            // Use exit handler to teleport if still in arena world
+            if (match.getArena() != null && match.getArena().getWorld() != null) {
+                org.bukkit.World arenaWorld = match.getArena().getWorld();
+                if (player.getWorld().equals(arenaWorld)) {
+                    exitHandler.exitPlayer(player, ExitHandler.ExitReason.DISCONNECT, match);
+                }
+            }
+            
+            // Handle player leave logic (winner determination, etc.)
             match.onPlayerLeave(player);
         }
     }

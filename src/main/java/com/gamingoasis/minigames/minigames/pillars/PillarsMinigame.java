@@ -114,7 +114,7 @@ public class PillarsMinigame implements Minigame {
 
     @Override
     public void onEnable() {
-        listener = new PillarsListener(matchManager, plugin);
+        listener = new PillarsListener(matchManager, plugin, plugin.getExitHandler());
         plugin.getServer().getPluginManager().registerEvents(listener, plugin);
     }
 
