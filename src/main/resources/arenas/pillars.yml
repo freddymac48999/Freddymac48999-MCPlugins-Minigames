@@ -1,7 +1,9 @@
 # Arena Configuration for Pillars of Fortune Minigame
 # 
 # Each arena requires:
-# - world: World name
+# - world: World name (MUST be unique per arena and cannot be "world")
+#          Each arena should use its own dedicated world for proper isolation
+#          Recommended: pillars_arena1, pillars_arena2, pillars_arena3
 # - spawns: List of spawn locations (one per player)
 #   - arena1: 8 spawns (8 Player FFA)
 #   - arena2: 2 spawns (1v1)
@@ -10,7 +12,7 @@
 
 arenas:
   arena1:  # 8 Player FFA
-    world: "world"
+    world: "pillars_arena1"
     spawns:
       - x: 100.5
         y: 80.0
@@ -55,7 +57,7 @@ arenas:
     dq_y: 0
 
   arena2:  # 1v1
-    world: "world"
+    world: "pillars_arena2"
     spawns:
       - x: 200.5
         y: 80.0
@@ -70,7 +72,7 @@ arenas:
     dq_y: 0
 
   arena3:  # 16 Player FFA
-    world: "world"
+    world: "pillars_arena3"
     spawns:
       - x: 300.5
         y: 80.0

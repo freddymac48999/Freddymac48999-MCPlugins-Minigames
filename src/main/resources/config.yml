@@ -22,27 +22,19 @@ pillars:
   item_pool_file: "itempools/pillars.yml"
   
   # Round mode configurations
+  # Weights: Normal 45%, Shuffle 20%, Lava 25%, Low Gravity 10%
   modes:
     NORMAL:
       enabled: true
-      weight: 10
+      weight: 45
     RISING_LAVA:
       enabled: true
-      weight: 5
+      weight: 25
       # Time in seconds between each lava rise
       rise_interval: 3
-    VOID_TELEPORT:
-      enabled: true
-      weight: 8
-      # Y level threshold for teleport (below void_y)
-      teleport_threshold: -10
-      # Cooldown in seconds between void teleports
-      cooldown_seconds: 5
-      # Damage penalty when teleported back
-      penalty_damage: 2.0
     LOW_GRAVITY:
       enabled: true
-      weight: 7
+      weight: 10
     SHUFFLE:
       enabled: true
-      weight: 10
+      weight: 20

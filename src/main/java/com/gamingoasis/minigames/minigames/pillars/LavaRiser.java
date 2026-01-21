@@ -1,7 +1,6 @@
 package com.gamingoasis.minigames.minigames.pillars;
 
 import com.gamingoasis.minigames.framework.arena.Arena;
-import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -13,7 +12,7 @@ import java.util.*;
  */
 public class LavaRiser {
     private final Arena arena;
-    private final List<Location> pillarSpawns;
+    private final ArenaBounds bounds;
     private final int startY;
     private int currentY;
     
@@ -21,9 +20,9 @@ public class LavaRiser {
     private final Map<String, Material> originalBlocks;
     private final Set<String> placedLava;
 
-    public LavaRiser(Arena arena, List<Location> pillarSpawns, int startY) {
+    public LavaRiser(Arena arena, ArenaBounds bounds, int startY) {
         this.arena = arena;
-        this.pillarSpawns = new ArrayList<>(pillarSpawns);
+        this.bounds = bounds;
         this.startY = startY;
         this.currentY = startY;
         this.originalBlocks = new HashMap<>();
@@ -31,43 +30,31 @@ public class LavaRiser {
     }
 
     /**
-     * Places lava at the current Y level around pillar spawns
+     * Places lava at the current Y level covering the entire arena bounds area
      */
     public void rise() {
         World world = arena.getWorld();
-        if (world == null) {
+        if (world == null || bounds == null) {
             return;
         }
 
-        // Place lava in a radius around each pillar spawn
-        int radius = 3; // Lava radius around each pillar
         currentY++;
 
-        for (Location spawn : pillarSpawns) {
-            int centerX = spawn.getBlockX();
-            int centerZ = spawn.getBlockZ();
+        // Fill entire Y level within arena bounds
+        for (int x = bounds.getMinX(); x <= bounds.getMaxX(); x++) {
+            for (int z = bounds.getMinZ(); z <= bounds.getMaxZ(); z++) {
+                Block block = world.getBlockAt(x, currentY, z);
+                String key = x + "," + currentY + "," + z;
 
-            for (int x = centerX - radius; x <= centerX + radius; x++) {
-                for (int z = centerZ - radius; z <= centerZ + radius; z++) {
-                    // Skip if too far from center
-                    double distance = Math.sqrt(Math.pow(x - centerX, 2) + Math.pow(z - centerZ, 2));
-                    if (distance > radius) {
-                        continue;
-                    }
+                // Store original block if not already stored
+                if (!originalBlocks.containsKey(key)) {
+                    originalBlocks.put(key, block.getType());
+                }
 
-                    Block block = world.getBlockAt(x, currentY, z);
-                    String key = x + "," + currentY + "," + z;
-
-                    // Store original block if not already stored
-                    if (!originalBlocks.containsKey(key)) {
-                        originalBlocks.put(key, block.getType());
-                    }
-
-                    // Place lava if it's air or a replaceable block
-                    if (block.getType() == Material.AIR || block.getType().isAir()) {
-                        block.setType(Material.LAVA);
-                        placedLava.add(key);
-                    }
+                // Place lava if it's air or a replaceable block
+                if (block.getType() == Material.AIR || block.getType().isAir()) {
+                    block.setType(Material.LAVA);
+                    placedLava.add(key);
                 }
             }
         }

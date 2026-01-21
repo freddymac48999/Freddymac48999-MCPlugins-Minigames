@@ -3,8 +3,9 @@ package com.gamingoasis.minigames.minigames.pillars;
 import com.gamingoasis.minigames.framework.arena.Arena;
 import com.gamingoasis.minigames.framework.config.ArenaConfig;
 import com.gamingoasis.minigames.framework.config.ConfigManager;
+import org.bukkit.Bukkit;
 
-import java.util.List;
+import java.util.*;
 
 /**
  * Configuration loader for Pillars of Fortune minigame arenas
@@ -23,7 +24,62 @@ public class PillarsConfig {
      * Loads all Pillars arenas from configuration
      */
     public List<Arena> loadArenas() {
-        return arenaConfig.loadArenas(MINIGAME_TYPE);
+        List<Arena> arenas = arenaConfig.loadArenas(MINIGAME_TYPE);
+        
+        // Validate world names and filter out invalid arenas
+        Set<String> usedWorldNames = new HashSet<>();
+        Map<String, String> worldToArenaMap = new HashMap<>(); // Track which arena uses which world
+        List<Arena> validArenas = new ArrayList<>();
+        
+        for (Arena arena : arenas) {
+            String worldName = arena.getWorld().getName();
+            String arenaName = arena.getName();
+            
+            if (!validateWorldName(arenaName, worldName, usedWorldNames, worldToArenaMap)) {
+                continue; // Skip invalid arena
+            }
+            
+            usedWorldNames.add(worldName);
+            worldToArenaMap.put(worldName, arenaName);
+            
+            // Calculate and store arena bounds
+            if (!arena.getSpawnLocations().isEmpty()) {
+                ArenaBounds bounds = ArenaBounds.calculateFromSpawns(arena.getSpawnLocations(), 10);
+                arena.setCustomData("arena_bounds", bounds.toMap());
+            }
+            
+            validArenas.add(arena);
+        }
+        
+        return validArenas;
+    }
+
+    /**
+     * Validates that an arena's world name is acceptable
+     * @param arenaName The name of the arena being validated
+     * @param worldName The world name to validate
+     * @param usedWorldNames Set of world names already used by other arenas
+     * @param worldToArenaMap Map of world names to arena names for conflict reporting
+     * @return true if valid, false otherwise
+     */
+    private boolean validateWorldName(String arenaName, String worldName, 
+                                     Set<String> usedWorldNames, 
+                                     Map<String, String> worldToArenaMap) {
+        // Check if world name is "world" (case-insensitive)
+        if (worldName.equalsIgnoreCase("world")) {
+            Bukkit.getLogger().warning("Arena '" + arenaName + "' cannot use 'world' as its world name - use a dedicated world. Arena skipped.");
+            return false;
+        }
+        
+        // Check for duplicate world names
+        if (usedWorldNames.contains(worldName)) {
+            String conflictingArena = worldToArenaMap.get(worldName);
+            Bukkit.getLogger().warning("Arena '" + arenaName + "' conflicts with arena '" + conflictingArena + 
+                    "' - both use world '" + worldName + "'. Each arena must have a unique world. Arena skipped.");
+            return false;
+        }
+        
+        return true;
     }
 
     public String getConfigFile() {

@@ -27,9 +27,10 @@ public class PillarsMatch extends BaseMatch {
     private BukkitTask itemDistributionTask;
     private BukkitTask lavaRiseTask;
     private LavaRiser lavaRiser;
-    private Map<UUID, Long> voidTeleportCooldowns = new HashMap<>();
     private Set<UUID> teleportingPlayers = new HashSet<>();
     private List<UUID> alivePlayers = new ArrayList<>();
+    private double originalBorderSize;
+    private org.bukkit.Location originalBorderCenter;
 
     public PillarsMatch(Arena arena, List<Player> players, MinigamePlugin plugin, ItemPoolManager itemPoolManager) {
         super(arena, players);
@@ -44,11 +45,45 @@ public class PillarsMatch extends BaseMatch {
     public void start() {
         setState(MatchState.STARTING);
 
+        // Save arena state on first match if not already saved (synchronously so restore can use it)
+        if (!ArenaStateManager.hasSavedState(arena)) {
+            ArenaStateManager.saveArenaState(arena, plugin, false);
+        }
+
+        // Restore arena state before match starts
+        ArenaStateManager.restoreArenaState(arena, plugin);
+
+        // Save original world border state
+        org.bukkit.World world = arena.getWorld();
+        org.bukkit.WorldBorder border = world.getWorldBorder();
+        originalBorderSize = border.getSize();
+        originalBorderCenter = border.getCenter().clone();
+
+        // Set world border around arena
+        setWorldBorder();
+
         // Teleport players to spawns
         teleportPlayersToSpawns();
 
         // Start countdown
         startCountdown();
+    }
+
+    private void setWorldBorder() {
+        ArenaBounds bounds = ArenaBounds.fromCustomData(arena.getCustomData());
+        if (bounds == null) {
+            return;
+        }
+
+        org.bukkit.World world = arena.getWorld();
+        org.bukkit.WorldBorder border = world.getWorldBorder();
+        
+        // Center at arena center
+        border.setCenter(bounds.getCenterX(), bounds.getCenterZ());
+        
+        // Size: larger dimension + 20 blocks (10 blocks buffer each side)
+        double size = bounds.getLargerDimension() + 20;
+        border.setSize(size);
     }
 
     private void startCountdown() {
@@ -130,8 +165,6 @@ public class PillarsMatch extends BaseMatch {
                 return "§eNormal";
             case RISING_LAVA:
                 return "§cRising Lava";
-            case VOID_TELEPORT:
-                return "§5Void Teleport";
             case LOW_GRAVITY:
                 return "§bLow Gravity";
             case SHUFFLE:
@@ -187,8 +220,12 @@ public class PillarsMatch extends BaseMatch {
 
         // Initialize lava riser starting FROM the DQ height
         int startY = (Integer) arena.getCustomData().getOrDefault("dq_y", 0);
-        List<Location> spawns = arena.getSpawnLocations();
-        lavaRiser = new LavaRiser(arena, spawns, startY);
+        ArenaBounds bounds = ArenaBounds.fromCustomData(arena.getCustomData());
+        if (bounds == null) {
+            plugin.getLogger().warning("No arena bounds found for arena " + arena.getName() + " - lava rising disabled");
+            return;
+        }
+        lavaRiser = new LavaRiser(arena, bounds, startY);
 
         lavaRiseTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (getState() != MatchState.IN_PROGRESS) {
@@ -288,26 +325,6 @@ public class PillarsMatch extends BaseMatch {
         return activeMode;
     }
 
-    public boolean canVoidTeleport(Player player) {
-        if (activeMode != RoundMode.VOID_TELEPORT) {
-            return false;
-        }
-
-        Long lastTeleport = voidTeleportCooldowns.get(player.getUniqueId());
-        if (lastTeleport == null) {
-            return true;
-        }
-
-        FileConfiguration config = plugin.getConfig();
-        int cooldownSeconds = config.getInt("pillars.modes.VOID_TELEPORT.cooldown_seconds", 5);
-        long cooldownMs = cooldownSeconds * 1000L;
-        
-        return (System.currentTimeMillis() - lastTeleport) >= cooldownMs;
-    }
-
-    public void setVoidTeleportCooldown(Player player) {
-        voidTeleportCooldowns.put(player.getUniqueId(), System.currentTimeMillis());
-    }
 
     public void setTeleportingPlayer(Player player, boolean teleporting) {
         if (teleporting) {
@@ -358,6 +375,9 @@ public class PillarsMatch extends BaseMatch {
             lavaRiser.cleanup();
         }
 
+        // Restore original world border
+        restoreWorldBorder();
+
         // Send end messages
         List<Player> onlinePlayers = getOnlinePlayers();
         if (winner != null) {
@@ -370,7 +390,7 @@ public class PillarsMatch extends BaseMatch {
             }
         }
 
-        // Teleport players back to spawn
+        // Teleport players back to world spawn and clear their inventories
         if (!onlinePlayers.isEmpty()) {
             FileConfiguration config = plugin.getConfig();
             String spawnWorldName = config.getString("settings.default_spawn_world", "world");
@@ -382,10 +402,36 @@ public class PillarsMatch extends BaseMatch {
                 spawnLocation = onlinePlayers.get(0).getWorld().getSpawnLocation();
             }
             
+            // Clear all player inventories before teleporting
+            for (Player player : onlinePlayers) {
+                player.getInventory().clear();
+                player.getInventory().setArmorContents(null);
+            }
+            
             teleportPlayersToSpawn(spawnLocation);
         }
 
-        // Notify registry to release arena and unregister match
-        plugin.getMinigameRegistry().onMatchEnd(this);
+        // Delay world reset to ensure all delayed teleport checks complete
+        // Longest delay in PillarsListener is 10 ticks, so wait 15 ticks to be safe
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            // Restore arena world state after all player teleport checks have completed
+            ArenaStateManager.restoreArenaState(arena, plugin);
+            
+            // Notify registry to release arena and unregister match
+            plugin.getMinigameRegistry().onMatchEnd(this);
+        }, 15L);
+    }
+
+    private void restoreWorldBorder() {
+        org.bukkit.World world = arena.getWorld();
+        if (world == null) {
+            return;
+        }
+
+        org.bukkit.WorldBorder border = world.getWorldBorder();
+        if (originalBorderCenter != null) {
+            border.setCenter(originalBorderCenter);
+        }
+        border.setSize(originalBorderSize);
     }
 }

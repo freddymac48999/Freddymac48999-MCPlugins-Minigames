@@ -3,7 +3,6 @@ package com.gamingoasis.minigames.minigames.pillars;
 import com.gamingoasis.minigames.MinigamePlugin;
 import com.gamingoasis.minigames.framework.match.BaseMatch;
 import com.gamingoasis.minigames.framework.match.MatchManager;
-import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -11,6 +10,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 
 public class PillarsListener implements Listener {
     private final MatchManager matchManager;
@@ -32,8 +32,88 @@ public class PillarsListener implements Listener {
             event.setKeepLevel(true);
             event.getDrops().clear();
             
+            // Reset fall distance immediately to prevent any fall damage from accumulating
+            player.setFallDistance(0);
+            
             // Eliminate player
             pillarsMatch.eliminatePlayer(player);
+            
+            // Set up continuous monitoring to ensure player leaves arena world
+            org.bukkit.World arenaWorld = pillarsMatch.getArena().getWorld();
+            
+            // Teleport to world spawn immediately (no delay to avoid death screen)
+            org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+                if (!pillarsMatch.isAlive(player) && player.isOnline()) {
+                    teleportToWorldSpawn(player);
+                    // Force respawn to skip death screen
+                    player.spigot().respawn();
+                }
+            });
+            
+            // Additional check after respawn completes - ensure they're not in arena world
+            org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!pillarsMatch.isAlive(player) && player.isOnline() && arenaWorld != null) {
+                    if (player.getWorld().equals(arenaWorld)) {
+                        teleportToWorldSpawn(player);
+                    }
+                }
+            }, 5L);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onPlayerRespawn(PlayerRespawnEvent event) {
+        Player player = event.getPlayer();
+        BaseMatch match = matchManager.getMatch(player);
+        
+        if (match instanceof PillarsMatch) {
+            PillarsMatch pillarsMatch = (PillarsMatch) match;
+            
+            // If player is eliminated, respawn them at world spawn
+            if (!pillarsMatch.isAlive(player)) {
+                // Clear inventory when respawning at world spawn
+                player.getInventory().clear();
+                player.getInventory().setArmorContents(null);
+                
+                // Reset fall distance to prevent fall damage on respawn
+                player.setFallDistance(0);
+                
+                // Get world spawn from config
+                org.bukkit.configuration.file.FileConfiguration config = plugin.getConfig();
+                String spawnWorldName = config.getString("settings.default_spawn_world", "world");
+                org.bukkit.Location spawnLocation;
+                
+                org.bukkit.World worldWorld = org.bukkit.Bukkit.getWorld(spawnWorldName);
+                if (worldWorld != null) {
+                    spawnLocation = worldWorld.getSpawnLocation();
+                } else {
+                    // Fallback to first online world
+                    spawnLocation = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation();
+                }
+                
+                // CRITICAL: Set respawn location to world spawn (not arena world)
+                event.setRespawnLocation(spawnLocation);
+                
+                // Also ensure they're teleported immediately after respawn (in case respawn location doesn't work)
+                org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (!pillarsMatch.isAlive(player) && player.isOnline()) {
+                        org.bukkit.World arenaWorld = pillarsMatch.getArena().getWorld();
+                        if (arenaWorld != null && player.getWorld().equals(arenaWorld)) {
+                            teleportToWorldSpawn(player);
+                        }
+                    }
+                }, 1L);
+                
+                // Additional check after a few ticks to catch any edge cases
+                org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (!pillarsMatch.isAlive(player) && player.isOnline()) {
+                        org.bukkit.World arenaWorld = pillarsMatch.getArena().getWorld();
+                        if (arenaWorld != null && player.getWorld().equals(arenaWorld)) {
+                            teleportToWorldSpawn(player);
+                        }
+                    }
+                }, 10L);
+            }
         }
     }
 
@@ -45,12 +125,17 @@ public class PillarsListener implements Listener {
         if (match instanceof PillarsMatch) {
             PillarsMatch pillarsMatch = (PillarsMatch) match;
             
-            if (pillarsMatch.getState() != com.gamingoasis.minigames.framework.match.MatchState.IN_PROGRESS) {
+            // If player is eliminated, teleport them to world spawn if they're still in the arena world
+            if (!pillarsMatch.isAlive(player)) {
+                org.bukkit.World arenaWorld = pillarsMatch.getArena().getWorld();
+                if (arenaWorld != null && player.getWorld().equals(arenaWorld)) {
+                    teleportToWorldSpawn(player);
+                }
                 return;
             }
-
-            if (!pillarsMatch.isAlive(player)) {
-                return; // Already eliminated
+            
+            if (pillarsMatch.getState() != com.gamingoasis.minigames.framework.match.MatchState.IN_PROGRESS) {
+                return;
             }
 
             // Get dq_y from arena
@@ -59,69 +144,59 @@ public class PillarsListener implements Listener {
 
             double playerY = player.getLocation().getY();
 
-            // Handle void fall
+            // Handle void fall - eliminate player
             if (playerY < dqY) {
-                if (pillarsMatch.getActiveMode() == RoundMode.VOID_TELEPORT) {
-                    handleVoidTeleport(pillarsMatch, player);
-                } else {
-                    // Normal elimination
-                    pillarsMatch.eliminatePlayer(player);
-                }
+                // Normal elimination - eliminate first, then teleport to prevent fall damage
+                pillarsMatch.eliminatePlayer(player);
+                teleportToWorldSpawn(player);
             }
         }
     }
 
-    private void handleVoidTeleport(PillarsMatch match, Player player) {
-        if (!match.canVoidTeleport(player)) {
-            return; // On cooldown
-        }
 
-        // Find player's spawn location
-        Location spawnLoc = findPlayerSpawn(match, player);
-        if (spawnLoc != null) {
-            // Disable fall damage temporarily
-            match.setTeleportingPlayer(player, true);
-            
-            // Teleport 10 blocks above the spawn location at same X and Z
-            Location teleportLoc = spawnLoc.clone();
-            teleportLoc.setY(spawnLoc.getY() + 10);
-            
-            player.teleport(teleportLoc);
-
-            // Set cooldown
-            match.setVoidTeleportCooldown(player);
-            
-            // Re-enable fall damage check after a brief delay
-            org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                match.setTeleportingPlayer(player, false);
-            }, 5L);
-            
-            player.sendMessage("§cYou fell into the void! Teleported back above your pillar.");
+    private void teleportToWorldSpawn(Player player) {
+        // Teleport to the main server world "world" spawn, not the pillars arena world
+        org.bukkit.configuration.file.FileConfiguration config = plugin.getConfig();
+        String spawnWorldName = config.getString("settings.default_spawn_world", "world");
+        org.bukkit.Location spawnLocation;
+        
+        // Get spawn location from the "world" world (main server world)
+        org.bukkit.World worldWorld = org.bukkit.Bukkit.getWorld(spawnWorldName);
+        if (worldWorld != null) {
+            spawnLocation = worldWorld.getSpawnLocation();
         } else {
-            // Fallback: eliminate if spawn not found
-            match.eliminatePlayer(player);
+            // Fallback to first online world if "world" doesn't exist
+            spawnLocation = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation();
         }
-    }
-
-    private Location findPlayerSpawn(PillarsMatch match, Player player) {
-        // Find which spawn index this player was at
-        var spawns = match.getArena().getSpawnLocations();
-        var players = match.getOnlinePlayers();
         
-        int index = -1;
-        for (int i = 0; i < players.size(); i++) {
-            if (players.get(i).equals(player)) {
-                index = i;
-                break;
+        // Clear inventory before teleporting
+        player.getInventory().clear();
+        player.getInventory().setArmorContents(null);
+        
+        // Reset fall distance to prevent accumulated fall damage from applying
+        player.setFallDistance(0);
+        
+        // Track that player is being teleported to prevent fall damage
+        BaseMatch match = matchManager.getMatch(player);
+        if (match instanceof PillarsMatch) {
+            ((PillarsMatch) match).setTeleportingPlayer(player, true);
+        }
+        
+        player.teleport(spawnLocation);
+        
+        // Reset fall distance again after teleport as a safety measure
+        org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (player.isOnline()) {
+                player.setFallDistance(0);
             }
-        }
+        }, 1L);
         
-        if (index >= 0 && index < spawns.size()) {
-            return spawns.get(index);
+        // Re-enable fall damage check after a brief delay (but keep protection for eliminated players)
+        if (match instanceof PillarsMatch) {
+            org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                ((PillarsMatch) match).setTeleportingPlayer(player, false);
+            }, 5L);
         }
-        
-        // Fallback to first spawn
-        return spawns.isEmpty() ? null : spawns.get(0);
     }
 
     // No restrictions on block breaking/placing in Pillars matches
@@ -145,10 +220,11 @@ public class PillarsListener implements Listener {
                 event.setDamage(0);
             }
             
-            // Disable fall damage for players being teleported back in VOID_TELEPORT mode
-            if (event.getCause() == EntityDamageEvent.DamageCause.FALL && 
-                pillarsMatch.isTeleportingPlayer(player)) {
-                event.setCancelled(true);
+            // Disable fall damage for eliminated players or players being teleported
+            if (event.getCause() == EntityDamageEvent.DamageCause.FALL) {
+                if (!pillarsMatch.isAlive(player) || pillarsMatch.isTeleportingPlayer(player)) {
+                    event.setCancelled(true);
+                }
             }
             
             // All other damage types are fully allowed
