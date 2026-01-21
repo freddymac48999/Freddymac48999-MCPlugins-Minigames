@@ -28,6 +28,7 @@ public class PillarsMatch extends BaseMatch {
     private BukkitTask lavaRiseTask;
     private LavaRiser lavaRiser;
     private Map<UUID, Long> voidTeleportCooldowns = new HashMap<>();
+    private Set<UUID> teleportingPlayers = new HashSet<>();
     private List<UUID> alivePlayers = new ArrayList<>();
 
     public PillarsMatch(Arena arena, List<Player> players, MinigamePlugin plugin, ItemPoolManager itemPoolManager) {
@@ -72,8 +73,10 @@ public class PillarsMatch extends BaseMatch {
                     // Select random mode
                     activeMode = selectRandomMode();
                     
+                    String modeName = formatModeName(activeMode);
                     for (Player player : onlinePlayers) {
-                        player.sendTitle("§a§lFIGHT!", "§7Mode: " + formatModeName(activeMode), 0, 20, 20);
+                        player.sendTitle("§a§lFIGHT!", "§7Gamemode: " + modeName, 0, 40, 40);
+                        player.sendMessage("§6§lPillars of Fortune §7- Gamemode: " + modeName);
                         player.playSound(player.getLocation(), Sound.ENTITY_WITHER_SPAWN, 1.0f, 1.0f);
                     }
 
@@ -155,7 +158,14 @@ public class PillarsMatch extends BaseMatch {
 
     private void startItemDistribution() {
         FileConfiguration config = plugin.getConfig();
-        int intervalSeconds = config.getInt("pillars.item_interval", 5);
+        
+        // Use different intervals for SHUFFLE mode vs normal mode
+        int intervalSeconds;
+        if (activeMode == RoundMode.SHUFFLE) {
+            intervalSeconds = config.getInt("pillars.shuffle_interval", 10);
+        } else {
+            intervalSeconds = config.getInt("pillars.item_interval", 5);
+        }
         long intervalTicks = intervalSeconds * 20L;
 
         itemDistributionTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
@@ -175,8 +185,8 @@ public class PillarsMatch extends BaseMatch {
         int riseIntervalSeconds = config.getInt("pillars.modes.RISING_LAVA.rise_interval", 3);
         long riseIntervalTicks = riseIntervalSeconds * 20L;
 
-        // Initialize lava riser starting from a low Y level
-        int startY = (Integer) arena.getCustomData().getOrDefault("dq_y", 0) - 10;
+        // Initialize lava riser starting FROM the DQ height
+        int startY = (Integer) arena.getCustomData().getOrDefault("dq_y", 0);
         List<Location> spawns = arena.getSpawnLocations();
         lavaRiser = new LavaRiser(arena, spawns, startY);
 
@@ -297,6 +307,18 @@ public class PillarsMatch extends BaseMatch {
 
     public void setVoidTeleportCooldown(Player player) {
         voidTeleportCooldowns.put(player.getUniqueId(), System.currentTimeMillis());
+    }
+
+    public void setTeleportingPlayer(Player player, boolean teleporting) {
+        if (teleporting) {
+            teleportingPlayers.add(player.getUniqueId());
+        } else {
+            teleportingPlayers.remove(player.getUniqueId());
+        }
+    }
+
+    public boolean isTeleportingPlayer(Player player) {
+        return teleportingPlayers.contains(player.getUniqueId());
     }
 
     public void setLavaRiser(LavaRiser lavaRiser) {

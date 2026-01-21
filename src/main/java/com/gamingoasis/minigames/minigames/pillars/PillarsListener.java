@@ -4,18 +4,13 @@ import com.gamingoasis.minigames.MinigamePlugin;
 import com.gamingoasis.minigames.framework.match.BaseMatch;
 import com.gamingoasis.minigames.framework.match.MatchManager;
 import org.bukkit.Location;
-import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
-
-import java.util.Map;
 
 public class PillarsListener implements Listener {
     private final MatchManager matchManager;
@@ -84,19 +79,24 @@ public class PillarsListener implements Listener {
         // Find player's spawn location
         Location spawnLoc = findPlayerSpawn(match, player);
         if (spawnLoc != null) {
-            player.teleport(spawnLoc);
+            // Disable fall damage temporarily
+            match.setTeleportingPlayer(player, true);
             
-            // Apply penalty
-            FileConfiguration config = plugin.getConfig();
-            double penaltyDamage = config.getDouble("pillars.modes.VOID_TELEPORT.penalty_damage", 2.0);
-            if (penaltyDamage > 0) {
-                player.damage(penaltyDamage);
-            }
+            // Teleport 10 blocks above the spawn location at same X and Z
+            Location teleportLoc = spawnLoc.clone();
+            teleportLoc.setY(spawnLoc.getY() + 10);
+            
+            player.teleport(teleportLoc);
 
             // Set cooldown
             match.setVoidTeleportCooldown(player);
             
-            player.sendMessage("§cYou fell into the void! Teleported back with a penalty.");
+            // Re-enable fall damage check after a brief delay
+            org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                match.setTeleportingPlayer(player, false);
+            }, 5L);
+            
+            player.sendMessage("§cYou fell into the void! Teleported back above your pillar.");
         } else {
             // Fallback: eliminate if spawn not found
             match.eliminatePlayer(player);
@@ -124,25 +124,7 @@ public class PillarsListener implements Listener {
         return spawns.isEmpty() ? null : spawns.get(0);
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onBlockBreak(BlockBreakEvent event) {
-        Player player = event.getPlayer();
-        BaseMatch match = matchManager.getMatch(player);
-        
-        if (match instanceof PillarsMatch) {
-            event.setCancelled(true);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onBlockPlace(BlockPlaceEvent event) {
-        Player player = event.getPlayer();
-        BaseMatch match = matchManager.getMatch(player);
-        
-        if (match instanceof PillarsMatch) {
-            event.setCancelled(true);
-        }
-    }
+    // No restrictions on block breaking/placing in Pillars matches
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityDamage(EntityDamageEvent event) {
@@ -154,12 +136,21 @@ public class PillarsListener implements Listener {
         BaseMatch match = matchManager.getMatch(player);
         
         if (match instanceof PillarsMatch) {
+            PillarsMatch pillarsMatch = (PillarsMatch) match;
+            
             // Allow all damage in pillars matches - no protections
             // Void damage will be handled by move event for elimination check
             if (event.getCause() == EntityDamageEvent.DamageCause.VOID) {
                 // Set damage to 0 to prevent void kill message, but player will be eliminated by move event
                 event.setDamage(0);
             }
+            
+            // Disable fall damage for players being teleported back in VOID_TELEPORT mode
+            if (event.getCause() == EntityDamageEvent.DamageCause.FALL && 
+                pillarsMatch.isTeleportingPlayer(player)) {
+                event.setCancelled(true);
+            }
+            
             // All other damage types are fully allowed
         }
     }

@@ -14,8 +14,10 @@ sumo:
   shrink_interval: 5
 
 pillars:
-  # Time in seconds between item distributions
+  # Time in seconds between item distributions (normal modes)
   item_interval: 5
+  # Time in seconds between inventory shuffles (SHUFFLE mode)
+  shuffle_interval: 10
   # Path to item pool file
   item_pool_file: "itempools/pillars.yml"
   
