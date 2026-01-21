@@ -4,6 +4,7 @@ import com.gamingoasis.minigames.framework.match.MatchManager;
 import com.gamingoasis.minigames.framework.match.MatchState;
 import com.gamingoasis.minigames.framework.queue.QueueManager;
 import com.gamingoasis.minigames.framework.match.BaseMatch;
+import com.gamingoasis.minigames.minigames.pillars.PillarsMatch;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -44,6 +45,11 @@ public class FrameworkListener implements Listener {
         Player player = (Player) event.getEntity();
         BaseMatch match = matchManager.getMatch(player);
         
+        // Skip protection for Pillars matches - allow hunger
+        if (match instanceof PillarsMatch) {
+            return;
+        }
+        
         // Prevent hunger loss if player is in a match (starting or in progress)
         if (match != null && (match.getState() == MatchState.STARTING || match.getState() == MatchState.IN_PROGRESS)) {
             // Keep food level at maximum
@@ -61,6 +67,11 @@ public class FrameworkListener implements Listener {
 
         Player player = (Player) event.getEntity();
         BaseMatch match = matchManager.getMatch(player);
+        
+        // Skip all damage protection for Pillars matches - allow all damage types
+        if (match instanceof PillarsMatch) {
+            return;
+        }
         
         // Prevent natural health loss if player is in a match (starting or in progress)
         // But allow PvP damage and other combat-related damage

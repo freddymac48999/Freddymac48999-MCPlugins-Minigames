@@ -120,6 +120,11 @@ public class ArenaConfig {
             arena.setCustomData("platform", platformData);
         }
 
+        // Store dq_y for pillars minigame (disqualification Y level)
+        if (section.contains("dq_y")) {
+            arena.setCustomData("dq_y", section.getInt("dq_y", 0));
+        }
+
         return arena;
     }
 

@@ -5,6 +5,7 @@ import com.gamingoasis.minigames.framework.match.MatchManager;
 import com.gamingoasis.minigames.framework.queue.QueueManager;
 import com.gamingoasis.minigames.framework.registry.MinigameRegistry;
 import com.gamingoasis.minigames.framework.minigame.Minigame;
+import com.gamingoasis.minigames.minigames.pillars.PillarsMinigame;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -60,6 +61,11 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
             player.sendMessage("§cUnknown minigame: " + subCommand);
             player.sendMessage("§7Use /mg list to see available minigames.");
             return true;
+        }
+
+        // Handle pillars-specific commands
+        if (minigame instanceof PillarsMinigame) {
+            return handlePillarsCommand(player, (PillarsMinigame) minigame, args);
         }
 
         if (args.length == 1) {
@@ -182,9 +188,199 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
             }
         }
 
+        // Handle pillars-specific tab completion
+        if (args.length >= 1) {
+            Minigame minigame = registry.getMinigameByCommand(args[0]);
+            if (minigame instanceof PillarsMinigame) {
+                return handlePillarsTabComplete(sender, args);
+            }
+        }
+
         String current = args[args.length - 1].toLowerCase();
         return completions.stream()
                 .filter(s -> s.toLowerCase().startsWith(current))
                 .collect(Collectors.toList());
+    }
+
+    private boolean handlePillarsCommand(Player player, PillarsMinigame pillars, String[] args) {
+        if (args.length == 1) {
+            // Show pillars-specific help
+            player.sendMessage("§6=== Pillars of Fortune ===");
+            player.sendMessage("§7/mg pillars join <type> - Join an arena queue");
+            player.sendMessage("§7  Types: type1 (1v1), type2 (4 FFA), type3 (8 FFA), type4 (16 FFA)");
+            player.sendMessage("§7/mg pillars leave - Leave queue");
+            if (player.hasPermission("minigames.admin") || player.isOp()) {
+                player.sendMessage("§7/mg pillars create <name> <type> - Create arena config");
+                player.sendMessage("§7/mg pillars reload - Reload item pool");
+            }
+            return true;
+        }
+
+        String action = args[1].toLowerCase();
+
+        // Admin commands
+        if (player.hasPermission("minigames.admin") || player.isOp()) {
+            if (action.equals("reload")) {
+                pillars.reloadItemPool();
+                player.sendMessage("§aItem pool reloaded!");
+                return true;
+            }
+            if (action.equals("create")) {
+                return handlePillarsCreate(player, args);
+            }
+            // More admin commands can be added here
+        }
+
+        // Player commands
+        if (action.equals("join")) {
+            if (args.length < 3) {
+                player.sendMessage("§cUsage: /mg pillars join <type1|type2|type3|type4>");
+                return true;
+            }
+
+            String arenaName = args[2].toLowerCase();
+            if (!arenaName.equals("type1") && !arenaName.equals("type2") && 
+                !arenaName.equals("type3") && !arenaName.equals("type4")) {
+                player.sendMessage("§cInvalid arena type! Use: type1 (1v1), type2 (4 FFA), type3 (8 FFA), or type4 (16 FFA)");
+                return true;
+            }
+
+            if (matchManager.isInMatch(player)) {
+                player.sendMessage("§cYou are already in a match!");
+                return true;
+            }
+
+            if (pillars.isInQueue(player)) {
+                player.sendMessage("§cYou are already in a queue!");
+                return true;
+            }
+
+            if (pillars.joinArenaQueue(player, arenaName)) {
+                int queueSize = pillars.getQueueSize(arenaName);
+                int required = com.gamingoasis.minigames.minigames.pillars.PillarsConfig.getRequiredPlayers(arenaName);
+                player.sendMessage("§aYou have joined " + arenaName + " queue!");
+                player.sendMessage("§7Players in queue: §a" + queueSize + "§7/§a" + required);
+            } else {
+                player.sendMessage("§cFailed to join the queue!");
+            }
+            return true;
+        }
+
+        if (action.equals("leave")) {
+            if (pillars.leaveQueue(player)) {
+                player.sendMessage("§aYou have left the queue!");
+            } else {
+                player.sendMessage("§cYou are not in a queue!");
+            }
+            return true;
+        }
+
+        player.sendMessage("§cUnknown action: " + action);
+        return true;
+    }
+
+    private List<String> handlePillarsTabComplete(CommandSender sender, String[] args) {
+        List<String> completions = new ArrayList<>();
+
+        if (args.length == 2) {
+            completions.add("join");
+            completions.add("leave");
+            if (sender.hasPermission("minigames.admin") || sender.isOp()) {
+                completions.add("reload");
+                completions.add("create");
+            }
+        } else if (args.length == 3 && args[1].equalsIgnoreCase("join")) {
+            completions.add("type1");
+            completions.add("type2");
+            completions.add("type3");
+            completions.add("type4");
+        } else if (args.length == 3 && args[1].equalsIgnoreCase("create")) {
+            // No completions for arena name (user must type it)
+        } else if (args.length == 4 && args[1].equalsIgnoreCase("create")) {
+            completions.add("type1");
+            completions.add("type2");
+            completions.add("type3");
+            completions.add("type4");
+        }
+
+        String current = args[args.length - 1].toLowerCase();
+        return completions.stream()
+                .filter(s -> s.toLowerCase().startsWith(current))
+                .collect(Collectors.toList());
+    }
+
+    private boolean handlePillarsCreate(Player player, String[] args) {
+        if (args.length < 4) {
+            player.sendMessage("§cUsage: /mg pillars create <ARENANAME> <ARENATYPE>");
+            player.sendMessage("§7Arena types: type1 (1v1), type2 (4 FFA), type3 (8 FFA), type4 (16 FFA)");
+            return true;
+        }
+
+        String arenaName = args[2];
+        String arenaType = args[3].toLowerCase();
+
+        // Validate arena type
+        int spawnCount;
+        switch (arenaType) {
+            case "type1":
+                spawnCount = 2;  // 1v1
+                break;
+            case "type2":
+                spawnCount = 4;  // 4 FFA
+                break;
+            case "type3":
+                spawnCount = 8;  // 8 FFA
+                break;
+            case "type4":
+                spawnCount = 16; // 16 FFA
+                break;
+            default:
+                player.sendMessage("§cInvalid arena type! Use: type1, type2, type3, or type4");
+                return true;
+        }
+
+        // Get the arena file path
+        String arenasDir = "arenas/pillars";
+        String configFile = arenasDir + "/" + arenaName + ".yml";
+        
+        // Check if arena already exists
+        java.io.File arenaFile = new java.io.File(plugin.getDataFolder(), configFile);
+        if (arenaFile.exists()) {
+            player.sendMessage("§cAn arena with the name '" + arenaName + "' already exists!");
+            return true;
+        }
+
+        // Create the arena configuration
+        org.bukkit.configuration.file.FileConfiguration config = plugin.getConfigManager().getConfig(configFile);
+
+        // Set world to empty string (blank)
+        config.set("world", "");
+
+        // Create spawns list with default values
+        java.util.List<java.util.Map<String, Object>> spawnsList = new java.util.ArrayList<>();
+        for (int i = 0; i < spawnCount; i++) {
+            java.util.Map<String, Object> spawnMap = new java.util.HashMap<>();
+            spawnMap.put("x", 0.0);
+            spawnMap.put("y", 0.0);
+            spawnMap.put("z", 0.0);
+            spawnMap.put("yaw", 0.0);
+            spawnMap.put("pitch", 0.0);
+            spawnsList.add(spawnMap);
+        }
+        config.set("spawns", spawnsList);
+
+        // Set dq_y to default 0
+        config.set("dq_y", 0);
+
+        // Save the config
+        plugin.getConfigManager().saveConfig(config, configFile);
+
+        player.sendMessage("§aCreated arena configuration: §e" + arenaName);
+        player.sendMessage("§7Type: §e" + arenaType + " §7(" + spawnCount + " spawns)");
+        player.sendMessage("§7Edit the config file to set world name and spawn locations:");
+        player.sendMessage("§7Location: §eplugins/" + plugin.getName() + "/" + configFile);
+        player.sendMessage("§7After editing, use §e/mg reload §7to load the arena.");
+
+        return true;
     }
 }

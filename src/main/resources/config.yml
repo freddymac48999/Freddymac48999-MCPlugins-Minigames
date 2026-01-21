@@ -5,9 +5,36 @@ settings:
 # Enable/disable minigames
 minigames:
   sumo: true
+  pillars: true
 
 sumo:
   # Time in seconds before platform shrinking starts (after match begins)
   shrink_start_delay: 30
   # Time in seconds between each platform shrink
   shrink_interval: 5
+
+pillars:
+  # Time in seconds between item distributions (normal modes)
+  item_interval: 5
+  # Time in seconds between inventory shuffles (SHUFFLE mode)
+  shuffle_interval: 10
+  # Path to item pool file
+  item_pool_file: "itempools/pillars.yml"
+  
+  # Round mode configurations
+  # Weights: Normal 45%, Shuffle 20%, Lava 25%, Low Gravity 10%
+  modes:
+    NORMAL:
+      enabled: true
+      weight: 45
+    RISING_LAVA:
+      enabled: true
+      weight: 25
+      # Time in seconds between each lava rise
+      rise_interval: 3
+    LOW_GRAVITY:
+      enabled: true
+      weight: 10
+    SHUFFLE:
+      enabled: true
+      weight: 20
