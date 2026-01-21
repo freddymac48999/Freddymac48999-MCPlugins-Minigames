@@ -300,15 +300,18 @@ public class SumoMinigame implements Minigame {
 
         // Only start if we have at least minimum players
         if (players.size() >= requiredPlayers) {
-            // Remove from queue map
+            // Remove all polled players from queue map (including offline players)
+            // Offline players were already removed from queue by poll(), and will not be re-queued
+            // They must manually rejoin the queue when they come back online
             for (UUID playerId : polledPlayerIds) {
                 playerQueueMap.remove(playerId);
             }
 
-            // Start match with the specific arena
+            // Start match with the specific arena (only online players)
             startArenaMatch(arena, players);
         } else {
             // Requeue online players - restore both queue and queue map
+            // Offline players are removed from queue map and not re-queued (leaving = leaving queue)
             for (UUID playerId : polledPlayerIds) {
                 Player player = org.bukkit.Bukkit.getPlayer(playerId);
                 if (player != null && player.isOnline()) {
@@ -316,6 +319,7 @@ public class SumoMinigame implements Minigame {
                     // Restore playerQueueMap entry so queue state tracking works correctly
                     playerQueueMap.put(playerId, arenaType);
                 } else {
+                    // Offline players are removed from queue map - they must rejoin manually
                     playerQueueMap.remove(playerId);
                 }
             }
