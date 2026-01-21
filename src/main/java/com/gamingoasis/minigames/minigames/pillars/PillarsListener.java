@@ -28,6 +28,31 @@ public class PillarsListener implements Listener {
         
         if (match instanceof PillarsMatch) {
             PillarsMatch pillarsMatch = (PillarsMatch) match;
+            
+            // This should rarely fire now since we intercept death in onEntityDamage
+            // Keep as a fallback safety net in case something slips through
+            
+            // Check if player was already eliminated (from damage interception)
+            if (!pillarsMatch.isAlive(player)) {
+                // Already handled by damage interception, just ensure cleanup
+                event.setKeepInventory(true);
+                event.setKeepLevel(true);
+                event.getDrops().clear();
+                
+                // Ensure they're teleported if they somehow still got here
+                org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (player.isOnline()) {
+                        org.bukkit.World arenaWorld = pillarsMatch.getArena().getWorld();
+                        if (arenaWorld != null && player.getWorld().equals(arenaWorld)) {
+                            teleportToWorldSpawn(player);
+                            player.spigot().respawn();
+                        }
+                    }
+                });
+                return;
+            }
+            
+            // Fallback: If death event still fires (shouldn't happen), handle it
             event.setKeepInventory(true);
             event.setKeepLevel(true);
             event.getDrops().clear();
@@ -71,9 +96,10 @@ public class PillarsListener implements Listener {
             
             // If player is eliminated, respawn them at world spawn
             if (!pillarsMatch.isAlive(player)) {
-                // Clear inventory when respawning at world spawn
+                // Clear pillars items and restore original inventory
                 player.getInventory().clear();
                 player.getInventory().setArmorContents(null);
+                pillarsMatch.restorePlayerInventory(player);
                 
                 // Reset fall distance to prevent fall damage on respawn
                 player.setFallDistance(0);
@@ -185,7 +211,8 @@ public class PillarsListener implements Listener {
             spawnLocation = org.bukkit.Bukkit.getWorlds().get(0).getSpawnLocation();
         }
         
-        // Clear inventory before teleporting
+        // Clear items acquired from pillars match (keep original inventory)
+        // We'll restore the saved inventory after clearing pillars items
         player.getInventory().clear();
         player.getInventory().setArmorContents(null);
         
@@ -195,7 +222,11 @@ public class PillarsListener implements Listener {
         // Track that player is being teleported to prevent fall damage
         BaseMatch match = matchManager.getMatch(player);
         if (match instanceof PillarsMatch) {
-            ((PillarsMatch) match).setTeleportingPlayer(player, true);
+            PillarsMatch pillarsMatch = (PillarsMatch) match;
+            pillarsMatch.setTeleportingPlayer(player, true);
+            
+            // Restore player's original inventory
+            pillarsMatch.restorePlayerInventory(player);
         }
         
         player.teleport(spawnLocation);
@@ -231,11 +262,29 @@ public class PillarsListener implements Listener {
         if (match instanceof PillarsMatch) {
             PillarsMatch pillarsMatch = (PillarsMatch) match;
             
-            // Allow all damage in pillars matches - no protections
+            // Check if this damage would kill the player
+            double finalHealth = player.getHealth() - event.getFinalDamage();
+            if (finalHealth <= 0 && pillarsMatch.isAlive(player)) {
+                // Intercept death - prevent death screen from appearing
+                event.setCancelled(true);
+                
+                // Eliminate player before teleporting
+                pillarsMatch.eliminatePlayer(player);
+                
+                // Immediately teleport and reset state (synchronously to prevent death screen)
+                teleportToWorldSpawn(player);
+                
+                // Force respawn to ensure no death screen appears
+                player.spigot().respawn();
+                
+                return; // Don't process further damage logic
+            }
+            
             // Void damage will be handled by move event for elimination check
             if (event.getCause() == EntityDamageEvent.DamageCause.VOID) {
                 // Set damage to 0 to prevent void kill message, but player will be eliminated by move event
                 event.setDamage(0);
+                return;
             }
             
             // Disable fall damage for eliminated players or players being teleported
@@ -245,7 +294,7 @@ public class PillarsListener implements Listener {
                 }
             }
             
-            // All other damage types are fully allowed
+            // All other damage types are fully allowed (non-fatal damage)
         }
     }
 }

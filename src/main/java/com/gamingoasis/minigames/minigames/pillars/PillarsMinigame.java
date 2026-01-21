@@ -44,7 +44,7 @@ public class PillarsMinigame implements Minigame {
         this.registry = registry;
         this.arenaManager = plugin.getArenaManager();
         this.matchManager = plugin.getMatchManager();
-        this.pillarsConfig = new PillarsConfig(configManager);
+        this.pillarsConfig = new PillarsConfig(configManager, plugin);
         
         // Load item pool
         String itemPoolFile = plugin.getConfig().getString("pillars.item_pool_file", "itempools/pillars.yml");
@@ -56,10 +56,11 @@ public class PillarsMinigame implements Minigame {
         this.arenasInWaitingPeriod = new HashSet<>();
         this.waitingRemainingTime = new HashMap<>();
         
-        // Initialize queues for each arena
-        arenaQueues.put("arena1", new LinkedList<>());
-        arenaQueues.put("arena2", new LinkedList<>());
-        arenaQueues.put("arena3", new LinkedList<>());
+        // Initialize queues for each arena type
+        arenaQueues.put("type1", new LinkedList<>());  // 1v1
+        arenaQueues.put("type2", new LinkedList<>());  // 4 FFA
+        arenaQueues.put("type3", new LinkedList<>());  // 8 FFA
+        arenaQueues.put("type4", new LinkedList<>());  // 16 FFA
     }
 
     @Override
@@ -257,26 +258,62 @@ public class PillarsMinigame implements Minigame {
     }
 
     /**
+     * Determines the arena type from spawn count
+     */
+    private String getArenaTypeFromSpawns(int spawnCount) {
+        if (spawnCount == 2) return "type1";
+        if (spawnCount == 4) return "type2";
+        if (spawnCount == 8) return "type3";
+        if (spawnCount == 16) return "type4";
+        return null;
+    }
+
+    /**
+     * Gets all arenas of a specific type
+     */
+    private List<Arena> getArenasOfType(String arenaType) {
+        List<Arena> allArenas = arenaManager.getArenas(NAME);
+        List<Arena> matchingArenas = new ArrayList<>();
+        
+        int expectedSpawns = 0;
+        if ("type1".equals(arenaType)) expectedSpawns = 2;
+        else if ("type2".equals(arenaType)) expectedSpawns = 4;
+        else if ("type3".equals(arenaType)) expectedSpawns = 8;
+        else if ("type4".equals(arenaType)) expectedSpawns = 16;
+        else return matchingArenas;
+        
+        for (Arena arena : allArenas) {
+            if (arena.getSpawnLocations().size() == expectedSpawns) {
+                matchingArenas.add(arena);
+            }
+        }
+        
+        return matchingArenas;
+    }
+
+    /**
+     * Finds the first available arena of the specified type
+     */
+    private Arena findAvailableArenaOfType(String arenaType) {
+        List<Arena> arenas = getArenasOfType(arenaType);
+        for (Arena arena : arenas) {
+            if (!arena.isInUse()) {
+                return arena;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Checks if a match can be started and starts it if so
      */
-    private void checkAndStartMatch(String arenaName) {
-        Queue<UUID> queue = arenaQueues.get(arenaName);
+    private void checkAndStartMatch(String arenaType) {
+        Queue<UUID> queue = arenaQueues.get(arenaType);
         if (queue == null) {
             return;
         }
 
-        // Get arena and check if it's available
-        Arena arena = arenaManager.getArena(NAME, arenaName);
-        if (arena == null) {
-            return;
-        }
-
-        // Only process queue if arena is available (not in use and not in waiting period)
-        if (arena.isInUse() || arenasInWaitingPeriod.contains(arenaName)) {
-            return;
-        }
-
-        int requiredPlayers = PillarsConfig.getRequiredPlayers(arenaName);
+        int requiredPlayers = PillarsConfig.getRequiredPlayers(arenaType);
         if (requiredPlayers == 0) {
             return;
         }
@@ -286,23 +323,59 @@ public class PillarsMinigame implements Minigame {
             return;
         }
 
-        // Handle arena2 (1v1) - start immediately
-        if ("arena2".equals(arenaName)) {
-            startMatchImmediately(arenaName, queue);
+        // Find first available arena of this type
+        Arena arena = findAvailableArenaOfType(arenaType);
+        
+        if (arena == null) {
+            // All arenas of this type are full - notify players
+            notifyAllArenasFull(arenaType, queue);
             return;
         }
 
-        // Handle arena1 and arena3 - start waiting period if not already started
-        if (PillarsConfig.needsWaitingPeriod(arenaName) && !arenasInWaitingPeriod.contains(arenaName)) {
-            startWaitingPeriod(arenaName);
+        // Only process queue if not in waiting period for this type
+        if (arenasInWaitingPeriod.contains(arenaType)) {
+            return;
+        }
+
+        // Handle type1 (1v1) and type2 (4 FFA) - start immediately
+        if ("type1".equals(arenaType) || "type2".equals(arenaType)) {
+            startMatchImmediately(arenaType, queue, arena);
+            return;
+        }
+
+        // Handle type3 and type4 - start waiting period if not already started
+        if (PillarsConfig.needsWaitingPeriod(arenaType) && !arenasInWaitingPeriod.contains(arenaType)) {
+            startWaitingPeriod(arenaType, arena);
+        }
+    }
+
+    /**
+     * Notifies players that all arenas of a type are full
+     */
+    private void notifyAllArenasFull(String arenaType, Queue<UUID> queue) {
+        List<Arena> arenas = getArenasOfType(arenaType);
+        int totalArenas = arenas.size();
+        
+        for (UUID playerId : new ArrayList<>(queue)) {
+            Player player = org.bukkit.Bukkit.getPlayer(playerId);
+            if (player != null && player.isOnline()) {
+                if (totalArenas == 0) {
+                    player.sendMessage("§cNo arenas of this type are configured!");
+                } else if (totalArenas == 1) {
+                    player.sendMessage("§cThe arena is currently full. An arena will be available shortly.");
+                } else {
+                    player.sendMessage("§cAll " + totalArenas + " arenas of this type are currently full.");
+                    player.sendMessage("§7You will automatically join the first available arena.");
+                }
+            }
         }
     }
     
     /**
      * Starts a match immediately with players from queue
      */
-    private void startMatchImmediately(String arenaName, Queue<UUID> queue) {
-        int requiredPlayers = PillarsConfig.getRequiredPlayers(arenaName);
+    private void startMatchImmediately(String arenaType, Queue<UUID> queue, Arena arena) {
+        int requiredPlayers = PillarsConfig.getRequiredPlayers(arenaType);
         List<Player> players = new ArrayList<>();
         List<UUID> polledPlayerIds = new ArrayList<>();
 
@@ -325,8 +398,8 @@ public class PillarsMinigame implements Minigame {
                 playerQueueMap.remove(playerId);
             }
 
-            // Start match
-            startArenaMatch(arenaName, players);
+            // Start match with the specific arena
+            startArenaMatch(arena, players);
         } else {
             // Requeue online players
             for (UUID playerId : polledPlayerIds) {
@@ -341,30 +414,29 @@ public class PillarsMinigame implements Minigame {
     }
     
     /**
-     * Starts a 30-second waiting period for an arena
+     * Starts a 30-second waiting period for an arena type
      */
-    private void startWaitingPeriod(String arenaName) {
+    private void startWaitingPeriod(String arenaType, Arena arena) {
         // Check if already in waiting period
-        if (arenasInWaitingPeriod.contains(arenaName)) {
+        if (arenasInWaitingPeriod.contains(arenaType)) {
             return;
         }
 
         // Check if arena is available
-        Arena arena = arenaManager.getArena(NAME, arenaName);
         if (arena == null || arena.isInUse()) {
             return;
         }
 
-        Queue<UUID> queue = arenaQueues.get(arenaName);
-        int requiredPlayers = PillarsConfig.getRequiredPlayers(arenaName);
+        Queue<UUID> queue = arenaQueues.get(arenaType);
+        int requiredPlayers = PillarsConfig.getRequiredPlayers(arenaType);
         
         // Verify we still have minimum players
         if (queue == null || queue.size() < requiredPlayers) {
             return;
         }
 
-        // Mark arena as in waiting period
-        arenasInWaitingPeriod.add(arenaName);
+        // Mark arena type as in waiting period
+        arenasInWaitingPeriod.add(arenaType);
 
         // Notify players in queue about waiting period
         for (UUID playerId : new ArrayList<>(queue)) {
@@ -375,43 +447,44 @@ public class PillarsMinigame implements Minigame {
         }
 
         // Initialize remaining time tracking
-        waitingRemainingTime.put(arenaName, WAITING_PERIOD_SECONDS);
+        waitingRemainingTime.put(arenaType, WAITING_PERIOD_SECONDS);
         
         // Start countdown timer
         int countdownSeconds = WAITING_PERIOD_SECONDS;
+        final String finalArenaType = arenaType; // For use in anonymous class
         BukkitTask timer = org.bukkit.Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
             private int remaining = countdownSeconds;
 
             @Override
             public void run() {
                 // Verify we're still in waiting period
-                if (!arenasInWaitingPeriod.contains(arenaName)) {
+                if (!arenasInWaitingPeriod.contains(finalArenaType)) {
                     return; // Already cancelled
                 }
 
-                Queue<UUID> currentQueue = arenaQueues.get(arenaName);
+                Queue<UUID> currentQueue = arenaQueues.get(finalArenaType);
                 
                 // Check if we still have minimum players
                 if (currentQueue == null || currentQueue.size() < requiredPlayers) {
-                    cancelWaitingPeriod(arenaName);
+                    cancelWaitingPeriod(finalArenaType);
                     return;
                 }
 
-                // Check if arena is still available
-                Arena currentArena = arenaManager.getArena(NAME, arenaName);
-                if (currentArena == null || currentArena.isInUse()) {
-                    cancelWaitingPeriod(arenaName);
+                // Check if we still have an available arena
+                Arena currentArena = findAvailableArenaOfType(finalArenaType);
+                if (currentArena == null) {
+                    cancelWaitingPeriod(finalArenaType);
                     return;
                 }
 
                 // Update remaining time tracking
-                waitingRemainingTime.put(arenaName, remaining);
+                waitingRemainingTime.put(finalArenaType, remaining);
 
                 if (remaining > 0) {
                     // Show countdown every 5 seconds or last 5 seconds
                     if (remaining <= 5 || remaining % 5 == 0) {
                         int currentQueueSize = currentQueue.size();
-                        int maxPlayers = PillarsConfig.getMaxPlayers(arenaName);
+                        int maxPlayers = PillarsConfig.getMaxPlayers(finalArenaType);
                         for (UUID playerId : new ArrayList<>(currentQueue)) {
                             Player player = org.bukkit.Bukkit.getPlayer(playerId);
                             if (player != null && player.isOnline()) {
@@ -423,39 +496,41 @@ public class PillarsMinigame implements Minigame {
                     remaining--;
                 } else {
                     // Waiting period complete - start match
-                    waitingTimers.remove(arenaName);
-                    arenasInWaitingPeriod.remove(arenaName);
-                    waitingRemainingTime.remove(arenaName);
+                    waitingTimers.remove(finalArenaType);
+                    arenasInWaitingPeriod.remove(finalArenaType);
+                    waitingRemainingTime.remove(finalArenaType);
                     
                     // Take all players from queue (up to max)
-                    startMatchAfterWaiting(arenaName);
+                    startMatchAfterWaiting(finalArenaType);
                 }
             }
         }, 0L, 20L); // Run every second
 
-        waitingTimers.put(arenaName, timer);
+        waitingTimers.put(arenaType, timer);
     }
     
     /**
      * Starts a match after waiting period completes, taking all players from queue up to max
      */
-    private void startMatchAfterWaiting(String arenaName) {
-        Queue<UUID> queue = arenaQueues.get(arenaName);
+    private void startMatchAfterWaiting(String arenaType) {
+        Queue<UUID> queue = arenaQueues.get(arenaType);
         if (queue == null) {
             return;
         }
 
-        int maxPlayers = PillarsConfig.getMaxPlayers(arenaName);
-        int requiredPlayers = PillarsConfig.getRequiredPlayers(arenaName);
+        int maxPlayers = PillarsConfig.getMaxPlayers(arenaType);
+        int requiredPlayers = PillarsConfig.getRequiredPlayers(arenaType);
         
         // Verify we still have minimum players
         if (queue.size() < requiredPlayers) {
             return;
         }
 
-        // Check arena is still available
-        Arena arena = arenaManager.getArena(NAME, arenaName);
-        if (arena == null || arena.isInUse()) {
+        // Find available arena of this type
+        Arena arena = findAvailableArenaOfType(arenaType);
+        if (arena == null) {
+            // All arenas full - notify and requeue
+            notifyAllArenasFull(arenaType, queue);
             return;
         }
 
@@ -482,8 +557,8 @@ public class PillarsMinigame implements Minigame {
                 playerQueueMap.remove(playerId);
             }
 
-            // Start match
-            startArenaMatch(arenaName, players);
+            // Start match with the specific arena
+            startArenaMatch(arena, players);
         } else {
             // Requeue online players
             for (UUID playerId : polledPlayerIds) {
@@ -500,17 +575,15 @@ public class PillarsMinigame implements Minigame {
     /**
      * Starts a match for a specific arena
      */
-    private void startArenaMatch(String arenaName, List<Player> players) {
-        // Get the specific arena
-        Arena arena = arenaManager.getArena(NAME, arenaName);
+    private void startArenaMatch(Arena arena, List<Player> players) {
         if (arena == null) {
-            plugin.getLogger().warning("Arena " + arenaName + " not found!");
+            plugin.getLogger().warning("Cannot start match: arena is null!");
             return;
         }
 
         // Check if arena is available
         if (arena.isInUse()) {
-            plugin.getLogger().warning("Arena " + arenaName + " is already in use!");
+            plugin.getLogger().warning("Arena " + arena.getName() + " is already in use!");
             return;
         }
 
@@ -528,13 +601,24 @@ public class PillarsMinigame implements Minigame {
      * Triggers queue check to start a new match if enough players are waiting
      */
     public void onArenaAvailable(String arenaName) {
-        // Cancel any active waiting period (shouldn't happen, but safety check)
-        if (arenasInWaitingPeriod.contains(arenaName)) {
-            cancelWaitingPeriod(arenaName);
+        // Determine arena type from the arena
+        Arena arena = arenaManager.getArena(NAME, arenaName);
+        if (arena == null) {
+            return;
+        }
+        
+        String arenaType = getArenaTypeFromSpawns(arena.getSpawnLocations().size());
+        if (arenaType == null) {
+            return;
         }
 
-        // Check if we can start a new match
-        checkAndStartMatch(arenaName);
+        // Cancel any active waiting period for this type (shouldn't happen, but safety check)
+        if (arenasInWaitingPeriod.contains(arenaType)) {
+            // Don't cancel - just check if we can start
+        }
+
+        // Check if we can start a new match for this arena type
+        checkAndStartMatch(arenaType);
     }
 
     /**

@@ -243,7 +243,7 @@ public class ArenaStateManager {
     }
 
     /**
-     * Removes all entities within the arena bounds
+     * Removes all entities within the arena bounds (with expanded buffer to catch mobs outside)
      */
     private static void cleanupEntities(World world, ArenaBounds bounds, MinigamePlugin plugin) {
         if (bounds == null || world == null) {
@@ -254,6 +254,13 @@ public class ArenaStateManager {
         // We'll check from bedrock to max height to catch everything
         int minY = -64; // Minimum Y in modern Minecraft
         int maxY = 320; // Maximum build height
+
+        // Expand bounds with buffer to catch mobs that wandered outside arena
+        int entityBuffer = 25; // Same buffer as fluid clearing
+        int clearMinX = bounds.getMinX() - entityBuffer;
+        int clearMaxX = bounds.getMaxX() + entityBuffer;
+        int clearMinZ = bounds.getMinZ() - entityBuffer;
+        int clearMaxZ = bounds.getMaxZ() + entityBuffer;
 
         int entityCount = 0;
         for (Entity entity : world.getEntities()) {
@@ -267,9 +274,9 @@ public class ArenaStateManager {
             int y = loc.getBlockY();
             int z = loc.getBlockZ();
 
-            // Check if entity is within arena bounds
-            if (x >= bounds.getMinX() && x <= bounds.getMaxX() &&
-                z >= bounds.getMinZ() && z <= bounds.getMaxZ() &&
+            // Check if entity is within expanded arena bounds
+            if (x >= clearMinX && x <= clearMaxX &&
+                z >= clearMinZ && z <= clearMaxZ &&
                 y >= minY && y <= maxY) {
                 entity.remove();
                 entityCount++;
@@ -277,7 +284,7 @@ public class ArenaStateManager {
         }
 
         if (entityCount > 0) {
-            plugin.getLogger().info("Cleaned up " + entityCount + " entities in arena");
+            plugin.getLogger().info("Cleaned up " + entityCount + " entities in arena (including " + entityBuffer + " block buffer)");
         }
     }
 

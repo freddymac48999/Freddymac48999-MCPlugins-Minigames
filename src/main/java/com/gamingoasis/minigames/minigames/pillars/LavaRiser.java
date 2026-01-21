@@ -30,19 +30,30 @@ public class LavaRiser {
     }
 
     /**
-     * Places lava at the current Y level covering the entire arena bounds area
+     * Places lava at the current Y level covering the entire world border area
      */
     public void rise() {
         World world = arena.getWorld();
-        if (world == null || bounds == null) {
+        if (world == null) {
             return;
         }
 
         currentY++;
 
-        // Fill entire Y level within arena bounds
-        for (int x = bounds.getMinX(); x <= bounds.getMaxX(); x++) {
-            for (int z = bounds.getMinZ(); z <= bounds.getMaxZ(); z++) {
+        // Get world border bounds to fill entire border area
+        org.bukkit.WorldBorder border = world.getWorldBorder();
+        org.bukkit.Location center = border.getCenter();
+        double size = border.getSize();
+        
+        // Calculate world border bounds
+        int minX = (int) Math.floor(center.getX() - size / 2.0);
+        int maxX = (int) Math.ceil(center.getX() + size / 2.0);
+        int minZ = (int) Math.floor(center.getZ() - size / 2.0);
+        int maxZ = (int) Math.ceil(center.getZ() + size / 2.0);
+
+        // Fill entire Y level within world border bounds
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
                 Block block = world.getBlockAt(x, currentY, z);
                 String key = x + "," + currentY + "," + z;
 

@@ -32,6 +32,9 @@ public class PillarsMatch extends BaseMatch {
     private List<UUID> alivePlayers = new ArrayList<>();
     private double originalBorderSize;
     private org.bukkit.Location originalBorderCenter;
+    private org.bukkit.Difficulty originalDifficulty;
+    private Map<UUID, ItemStack[]> savedInventories = new HashMap<>();
+    private Map<UUID, ItemStack[]> savedArmor = new HashMap<>();
 
     public PillarsMatch(Arena arena, List<Player> players, MinigamePlugin plugin, ItemPoolManager itemPoolManager, PillarsMinigame pillarsMinigame) {
         super(arena, players);
@@ -61,14 +64,85 @@ public class PillarsMatch extends BaseMatch {
         originalBorderSize = border.getSize();
         originalBorderCenter = border.getCenter().clone();
 
+        // Save original difficulty and set to NORMAL (allows damage and hunger)
+        originalDifficulty = world.getDifficulty();
+        world.setDifficulty(org.bukkit.Difficulty.NORMAL);
+
         // Set world border around arena
         setWorldBorder();
 
-        // Teleport players to spawns
-        teleportPlayersToSpawns();
+        // Clear inventories and teleport players to spawns
+        clearInventoriesAndTeleportToSpawns();
 
         // Start countdown
         startCountdown();
+    }
+    
+    /**
+     * Clears all player inventories and teleports them to their spawn locations
+     */
+    private void clearInventoriesAndTeleportToSpawns() {
+        List<org.bukkit.Location> spawns = arena.getSpawnLocations();
+        List<Player> onlinePlayers = getOnlinePlayers();
+        
+        for (int i = 0; i < onlinePlayers.size() && i < spawns.size(); i++) {
+            Player player = onlinePlayers.get(i);
+            UUID playerId = player.getUniqueId();
+            
+            // Save player's inventory before clearing
+            ItemStack[] contents = player.getInventory().getContents();
+            ItemStack[] savedContents = new ItemStack[contents.length];
+            for (int j = 0; j < contents.length; j++) {
+                savedContents[j] = contents[j] != null ? contents[j].clone() : null;
+            }
+            savedInventories.put(playerId, savedContents);
+            
+            ItemStack[] armor = player.getInventory().getArmorContents();
+            ItemStack[] savedArmorContents = new ItemStack[armor.length];
+            for (int j = 0; j < armor.length; j++) {
+                savedArmorContents[j] = armor[j] != null ? armor[j].clone() : null;
+            }
+            savedArmor.put(playerId, savedArmorContents);
+            
+            // Clear inventory before teleporting (players start with nothing)
+            player.getInventory().clear();
+            player.getInventory().setArmorContents(null);
+            
+            // Clear all potion effects
+            for (org.bukkit.potion.PotionEffect effect : player.getActivePotionEffects()) {
+                player.removePotionEffect(effect.getType());
+            }
+            
+            // Reset player state
+            player.setHealth(player.getMaxHealth());
+            player.setFoodLevel(20);
+            player.setSaturation(20);
+            player.setExhaustion(0);
+            player.setFireTicks(0);
+            player.setFallDistance(0);
+            
+            // Teleport to spawn
+            player.teleport(spawns.get(i));
+        }
+    }
+    
+    /**
+     * Restores a player's saved inventory
+     */
+    public void restorePlayerInventory(Player player) {
+        UUID playerId = player.getUniqueId();
+        
+        // Restore inventory
+        ItemStack[] savedContents = savedInventories.remove(playerId);
+        if (savedContents != null) {
+            player.getInventory().setContents(savedContents);
+        }
+        
+        // Restore armor
+        ItemStack[] savedArmorContents = savedArmor.remove(playerId);
+        if (savedArmorContents != null) {
+            player.getInventory().setArmorContents(savedArmorContents);
+        }
     }
 
     private void setWorldBorder() {
@@ -426,10 +500,9 @@ public class PillarsMatch extends BaseMatch {
                 spawnLocation = onlinePlayers.get(0).getWorld().getSpawnLocation();
             }
             
-            // Clear all player inventories before teleporting
+            // Restore all player inventories before teleporting
             for (Player player : onlinePlayers) {
-                player.getInventory().clear();
-                player.getInventory().setArmorContents(null);
+                restorePlayerInventory(player);
             }
             
             teleportPlayersToSpawn(spawnLocation);
@@ -462,5 +535,10 @@ public class PillarsMatch extends BaseMatch {
             border.setCenter(originalBorderCenter);
         }
         border.setSize(originalBorderSize);
+        
+        // Restore original difficulty
+        if (originalDifficulty != null) {
+            world.setDifficulty(originalDifficulty);
+        }
     }
 }
