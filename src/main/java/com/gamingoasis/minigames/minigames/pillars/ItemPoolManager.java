@@ -125,6 +125,7 @@ public class ItemPoolManager {
 
     /**
      * Gets a random item from the pool
+     * If a material can't be converted to an ItemStack, retries with a new random material
      */
     public ItemStack getRandomItem() {
         if (itemPool.isEmpty()) {
@@ -133,28 +134,37 @@ public class ItemPoolManager {
         
         // Try multiple times to get a valid item (in case some materials can't be ItemStacks)
         int attempts = 0;
-        int maxAttempts = 10;
+        int maxAttempts = 100; // Increased attempts since we want to keep trying
         
         while (attempts < maxAttempts) {
             Material material = itemPool.get(random.nextInt(itemPool.size()));
             try {
                 ItemStack item = new ItemStack(material, 1);
-                // Verify the ItemStack is valid (not air/null)
+                // Verify the ItemStack is valid (not air/null and matches the material)
                 if (item != null && item.getType() != Material.AIR && item.getType() == material) {
                     return item;
                 }
+            } catch (IllegalArgumentException e) {
+                // Material can't be converted to ItemStack (e.g., "END_GATEWAY isn't an item")
+                // Remove invalid material from pool to avoid future issues
+                itemPool.remove(material);
+                plugin.getLogger().fine("Removed invalid material from pool: " + material);
+                // Continue trying with another material
             } catch (Exception e) {
-                // Material can't be converted to ItemStack, try another
+                // Other exceptions - log and try another material
+                plugin.getLogger().fine("Error creating ItemStack for " + material + ": " + e.getMessage());
             }
             attempts++;
         }
         
-        // If we couldn't get a valid item after multiple attempts, return null
+        // If we couldn't get a valid item after multiple attempts, log and return null
+        plugin.getLogger().warning("Could not get valid random item after " + maxAttempts + " attempts");
         return null;
     }
 
     /**
      * Gets multiple random items from the pool
+     * If an item can't be created, retries until a valid item is found
      */
     public List<ItemStack> getRandomItems(int count) {
         List<ItemStack> items = new ArrayList<>();
@@ -162,6 +172,16 @@ public class ItemPoolManager {
             ItemStack item = getRandomItem();
             if (item != null) {
                 items.add(item);
+            } else {
+                // If we couldn't get an item, try one more time with different logic
+                // This handles edge cases where pool might be temporarily empty
+                if (!itemPool.isEmpty()) {
+                    // Retry once more
+                    item = getRandomItem();
+                    if (item != null) {
+                        items.add(item);
+                    }
+                }
             }
         }
         return items;

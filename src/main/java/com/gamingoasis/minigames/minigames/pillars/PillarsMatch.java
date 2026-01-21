@@ -262,17 +262,30 @@ public class PillarsMatch extends BaseMatch {
 
     private void giveItem(Player player) {
         ItemStack item = itemPoolManager.getRandomItem();
-        if (item == null) {
+        if (item == null || item.getType() == Material.AIR) {
+            // Invalid item, skip this distribution
             return;
         }
 
-        // Try to add to inventory, drop if full
-        HashMap<Integer, ItemStack> excess = player.getInventory().addItem(item);
-        if (!excess.isEmpty()) {
-            // Drop excess items at player location
-            for (ItemStack excessItem : excess.values()) {
-                player.getWorld().dropItem(player.getLocation(), excessItem);
+        try {
+            // Validate item is still valid before giving
+            if (item.getType() == null || item.getAmount() <= 0) {
+                return;
             }
+
+            // Try to add to inventory, drop if full
+            HashMap<Integer, ItemStack> excess = player.getInventory().addItem(item);
+            if (!excess.isEmpty()) {
+                // Drop excess items at player location
+                for (ItemStack excessItem : excess.values()) {
+                    if (excessItem != null && excessItem.getType() != Material.AIR) {
+                        player.getWorld().dropItem(player.getLocation(), excessItem);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // If item can't be given for any reason, just skip it and continue
+            plugin.getLogger().fine("Could not give item to player " + player.getName() + ": " + e.getMessage());
         }
     }
 
@@ -285,7 +298,16 @@ public class PillarsMatch extends BaseMatch {
         // Fill hotbar with random items
         List<ItemStack> items = itemPoolManager.getRandomItems(9);
         for (int i = 0; i < Math.min(items.size(), 9); i++) {
-            player.getInventory().setItem(i, items.get(i));
+            ItemStack item = items.get(i);
+            // Validate item before setting it
+            if (item != null && item.getType() != null && item.getType() != Material.AIR && item.getAmount() > 0) {
+                try {
+                    player.getInventory().setItem(i, item);
+                } catch (Exception e) {
+                    // If item can't be set for any reason, skip this slot
+                    plugin.getLogger().fine("Could not set item in slot " + i + " for player " + player.getName() + ": " + e.getMessage());
+                }
+            }
         }
     }
 
