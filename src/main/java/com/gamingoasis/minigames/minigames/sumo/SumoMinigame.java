@@ -81,6 +81,11 @@ public class SumoMinigame implements Minigame {
     }
 
     @Override
+    public boolean needsWaitingPeriod(String arenaType) {
+        return SumoConfig.needsWaitingPeriod(arenaType);
+    }
+
+    @Override
     public BaseMatch createMatch(Arena arena, List<Player> players) {
         return new SumoMatch(arena, players, plugin, this);
     }

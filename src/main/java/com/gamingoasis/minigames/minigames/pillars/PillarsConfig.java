@@ -175,12 +175,12 @@ public class PillarsConfig {
         switch (arenaName) {
             case "type1":  // 1v1
                 return 2;
-            case "type2":  // 4 FFA
-                return 2;
-            case "type3":  // 8 FFA
-                return 4;
-            case "type4":  // 16 FFA
-                return 8;
+            case "type2":  // 4 FFA - trigger 30s countdown at 3
+                return 3;
+            case "type3":  // 8 FFA - trigger 30s countdown at 6
+                return 6;
+            case "type4":  // 16 FFA - trigger 30s countdown at 12
+                return 12;
             default:
                 return 0;
         }
@@ -208,7 +208,7 @@ public class PillarsConfig {
      * Returns true if the arena requires a waiting period after minimum players join
      */
     public static boolean needsWaitingPeriod(String arenaName) {
-        // Only larger arenas need waiting periods (type3 and type4)
-        return "type3".equals(arenaName) || "type4".equals(arenaName);
+        // FFA types (type2, type3, type4) use 30s countdown after trigger threshold
+        return "type2".equals(arenaName) || "type3".equals(arenaName) || "type4".equals(arenaName);
     }
 }

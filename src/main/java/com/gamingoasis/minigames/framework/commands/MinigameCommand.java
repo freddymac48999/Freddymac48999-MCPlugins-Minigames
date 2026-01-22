@@ -336,9 +336,10 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
 
             if (queueManager.joinQueue(player, "pillars", arenaName)) {
                 int queueSize = queueManager.getQueueSize("pillars", arenaName);
-                int required = com.gamingoasis.minigames.minigames.pillars.PillarsConfig.getRequiredPlayers(arenaName);
+                int required = pillars.getRequiredPlayers(arenaName);
+                int max = pillars.getMaxPlayers(arenaName);
                 player.sendMessage("§aYou have joined " + arenaName + " queue!");
-                player.sendMessage("§7Players in queue: §a" + queueSize + "§7/§a" + required);
+                player.sendMessage("§7Players in queue: §a" + queueSize + "§7/§a" + max + " §7(starts with " + required + " players)");
             } else {
                 player.sendMessage("§cFailed to join the queue!");
             }
@@ -674,9 +675,10 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
 
             if (queueManager.joinQueue(player, "sumo", arenaType)) {
                 int queueSize = queueManager.getQueueSize("sumo", arenaType);
-                int required = com.gamingoasis.minigames.minigames.sumo.SumoConfig.getRequiredPlayers(arenaType);
+                int required = sumo.getRequiredPlayers(arenaType);
+                int max = sumo.getMaxPlayers(arenaType);
                 player.sendMessage("§aYou have joined " + arenaType + " queue!");
-                player.sendMessage("§7Players in queue: §a" + queueSize + "§7/§a" + required);
+                player.sendMessage("§7Players in queue: §a" + queueSize + "§7/§a" + max + " §7(starts with " + required + " players)");
             } else {
                 player.sendMessage("§cFailed to join the queue!");
             }

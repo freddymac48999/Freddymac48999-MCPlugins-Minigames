@@ -99,10 +99,11 @@ public class QueueManager {
             Queue<UUID> queue = queues.get(queueKey);
             int queueSize = queue != null ? queue.size() : 0;
             int maxPlayers = minigame.getMaxPlayers(arenaType);
-            
+            int requiredPlayers = minigame.getRequiredPlayers(arenaType);
+
             player.sendMessage("§6You joined the queue! Waiting for match to start...");
-            player.sendMessage("§7Players in queue: " + queueSize + "/" + maxPlayers);
-            
+            player.sendMessage("§7Players in queue: " + queueSize + "/" + maxPlayers + " (starts with " + requiredPlayers + " players)");
+
             if (remaining != null && remaining > 0) {
                 player.sendMessage("§7Match starting in " + remaining + " seconds...");
             } else {
@@ -258,7 +259,6 @@ public class QueueManager {
         // Only start if we have at least minimum players
         if (players.size() >= requiredPlayers) {
             // Remove all polled players from queue map
-            String queueKey = minigameType + ":" + arenaType;
             for (UUID playerId : polledPlayerIds) {
                 playerQueues.remove(playerId);
             }
@@ -272,12 +272,11 @@ public class QueueManager {
             match.start();
         } else {
             // Requeue online players
+            String queueKey = minigameType + ":" + arenaType;
             for (UUID playerId : polledPlayerIds) {
                 Player player = org.bukkit.Bukkit.getPlayer(playerId);
                 if (player != null && player.isOnline()) {
                     queue.offer(playerId);
-                    // Restore playerQueues mapping
-                    String queueKey = minigameType + ":" + arenaType;
                     playerQueues.put(playerId, queueKey);
                 } else {
                     playerQueues.remove(playerId);
@@ -349,10 +348,14 @@ public class QueueManager {
         queuesInWaitingPeriod.add(queueKey);
         
         // Notify players in queue about waiting period
+        int queueSize = queue.size();
+        int maxPlayers = minigame.getMaxPlayers(arenaType);
+        int requiredPlayers = minigame.getRequiredPlayers(arenaType);
         for (UUID playerId : new ArrayList<>(queue)) {
             Player player = Bukkit.getPlayer(playerId);
             if (player != null && player.isOnline()) {
                 player.sendMessage("§6Waiting 30 seconds for additional players to join...");
+                player.sendMessage("§7Players in queue: " + queueSize + "/" + maxPlayers + " (starts with " + requiredPlayers + " players)");
             }
         }
         
@@ -404,7 +407,7 @@ public class QueueManager {
                             Player player = Bukkit.getPlayer(playerId);
                             if (player != null && player.isOnline()) {
                                 player.sendMessage("§6Match starting in " + remaining + " seconds...");
-                                player.sendMessage("§7Players: " + currentQueueSize + "/" + maxPlayers);
+                                player.sendMessage("§7Players in queue: " + currentQueueSize + "/" + maxPlayers + " (starts with " + requiredPlayers + " players)");
                             }
                         }
                     }
@@ -434,14 +437,29 @@ public class QueueManager {
         }
         queuesInWaitingPeriod.remove(queueKey);
         waitingRemainingTime.remove(queueKey);
-        
+
+        // Resolve minigame/arenaType to include required count in message
+        int requiredPlayers = 0;
+        int idx = queueKey.indexOf(':');
+        if (idx > 0 && idx < queueKey.length() - 1) {
+            String minigameType = queueKey.substring(0, idx);
+            String arenaType = queueKey.substring(idx + 1);
+            Minigame minigame = registry.getMinigame(minigameType);
+            if (minigame != null) {
+                requiredPlayers = minigame.getRequiredPlayers(arenaType);
+            }
+        }
+
         // Notify players in queue that waiting was cancelled
         Queue<UUID> queue = queues.get(queueKey);
         if (queue != null) {
+            String msg = requiredPlayers > 0
+                ? "§cWaiting period cancelled – need at least " + requiredPlayers + " players."
+                : "§cWaiting period cancelled - not enough players in queue.";
             for (UUID playerId : new ArrayList<>(queue)) {
                 Player player = Bukkit.getPlayer(playerId);
                 if (player != null && player.isOnline()) {
-                    player.sendMessage("§cWaiting period cancelled - not enough players in queue.");
+                    player.sendMessage(msg);
                 }
             }
         }
@@ -478,7 +496,6 @@ public class QueueManager {
         // Only start if we have at least minimum players
         if (players.size() >= requiredPlayers) {
             // Remove all polled players from queue map
-            String queueKey = minigameType + ":" + arenaType;
             for (UUID playerId : polledPlayerIds) {
                 playerQueues.remove(playerId);
             }
