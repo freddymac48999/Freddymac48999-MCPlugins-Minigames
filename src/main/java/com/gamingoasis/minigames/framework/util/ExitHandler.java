@@ -35,19 +35,38 @@ public class ExitHandler {
     /**
      * Handles player exit from match (win, loss, death, disconnect, elimination)
      * Restores inventory, resets state, teleports to spawn
+     * For offline players (e.g., during PlayerQuitEvent), clears saved inventory to prevent memory leaks
+     * Executes winner command if player won
      * 
-     * @param player The player exiting
+     * @param player The player exiting (may be null or offline)
      * @param reason The reason for exit
      * @param match The match the player is exiting from (can be null for disconnect)
      */
     public void exitPlayer(Player player, ExitReason reason, BaseMatch match) {
-        if (player == null || !player.isOnline()) {
+        if (player == null) {
             return;
         }
         
-        // Restore inventory if saved
+        // Always clear saved inventory, even if player is offline
+        // This prevents memory leaks when players disconnect
         if (inventoryManager.hasSavedInventory(player)) {
-            inventoryManager.restoreInventory(player);
+            if (player.isOnline()) {
+                // Player is online - restore inventory normally
+                inventoryManager.restoreInventory(player);
+            } else {
+                // Player is offline (e.g., during PlayerQuitEvent) - just clear saved inventory
+                inventoryManager.clearSavedInventory(player);
+            }
+        }
+        
+        // Execute winner command if player won (only if online)
+        if (reason == ExitReason.WIN && player.isOnline()) {
+            executeWinnerCommand(player);
+        }
+        
+        // Only perform teleportation and state reset if player is online
+        if (!player.isOnline()) {
+            return;
         }
         
         // Reset player state before teleport
@@ -70,7 +89,11 @@ public class ExitHandler {
         player.teleport(spawnLocation);
         
         // Additional safety checks after teleport
+        // Use 2 ticks delay to ensure teleport completes and fall damage is fully prevented
         org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            // Always remove teleporting flag, even if player went offline
+            teleportingPlayers.remove(player.getUniqueId());
+            
             if (player.isOnline()) {
                 player.setFallDistance(0);
                 player.setFireTicks(0);
@@ -79,9 +102,33 @@ public class ExitHandler {
                     player.setHealth(player.getMaxHealth());
                 }
             }
-            // Remove teleporting flag after delay
-            teleportingPlayers.remove(player.getUniqueId());
-        }, 1L);
+        }, 2L);
+    }
+    
+    /**
+     * Executes the winner command from config for a winning player
+     * Replaces {player} placeholder with the player's name
+     * 
+     * @param player The winning player
+     */
+    private void executeWinnerCommand(Player player) {
+        org.bukkit.configuration.file.FileConfiguration config = plugin.getConfig();
+        String command = config.getString("settings.winner_command", "");
+        
+        if (command == null || command.trim().isEmpty()) {
+            return; // No command configured
+        }
+        
+        // Replace {player} placeholder with actual player name
+        String finalCommand = command.replace("{player}", player.getName());
+        
+        // Execute command as console to ensure proper permissions
+        try {
+            org.bukkit.Bukkit.dispatchCommand(org.bukkit.Bukkit.getConsoleSender(), finalCommand);
+        } catch (Exception e) {
+            plugin.getLogger().warning("Failed to execute winner command for " + player.getName() + ": " + e.getMessage());
+            plugin.getLogger().fine("Command was: " + finalCommand);
+        }
     }
     
     /**
