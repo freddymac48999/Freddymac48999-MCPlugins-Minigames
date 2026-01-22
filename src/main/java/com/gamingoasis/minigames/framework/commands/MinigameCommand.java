@@ -178,7 +178,7 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
 
     private void listMinigames(Player player) {
         List<Minigame> minigames = new ArrayList<>(registry.getAllMinigames());
-        
+
         if (minigames.isEmpty()) {
             player.sendMessage("§cNo minigames are currently available.");
             return;
@@ -186,11 +186,34 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
 
         player.sendMessage("§6=== Available Minigames ===");
         for (Minigame minigame : minigames) {
-            int queueSize = queueManager.getQueueSize(minigame.getName());
-            player.sendMessage("§7- §e" + minigame.getDisplayName() + " §7(" + minigame.getCommandName() + ")");
-            player.sendMessage("  §7Players in queue: §a" + queueSize);
-            player.sendMessage("  §7Required players: §a" + minigame.getRequiredPlayers());
+            List<String> types = minigame.getArenaTypes();
+            if (types != null && !types.isEmpty()) {
+                player.sendMessage("§7- §e" + minigame.getDisplayName() + " §7(" + minigame.getCommandName() + ")");
+                String minigameName = minigame.getName();
+                for (String arenaType : types) {
+                    int queueSize = queueManager.getQueueSize(minigameName, arenaType);
+                    int max = minigame.getMaxPlayers(arenaType);
+                    int required = minigame.getRequiredPlayers(arenaType);
+                    String label = getTypeLabel(arenaType, max);
+                    player.sendMessage("    §7" + label + ": §a" + queueSize + "§7/§a" + max + " §7(starts with " + required + " players)");
+                }
+            } else {
+                int queueSize = queueManager.getQueueSize(minigame.getName());
+                player.sendMessage("§7- §e" + minigame.getDisplayName() + " §7(" + minigame.getCommandName() + ")");
+                player.sendMessage("  §7Players in queue: §a" + queueSize);
+                int req = minigame.getRequiredPlayers();
+                if (req > 0) {
+                    player.sendMessage("  §7Required players: §a" + req);
+                }
+            }
         }
+    }
+
+    private String getTypeLabel(String arenaType, int max) {
+        if (max == 2) {
+            return arenaType + " (1v1)";
+        }
+        return arenaType + " (" + max + " FFA)";
     }
 
     private void handleJoin(Player player, Minigame minigame) {
