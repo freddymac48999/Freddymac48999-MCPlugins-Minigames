@@ -33,16 +33,16 @@ public class PillarsListener extends BaseMatchListener {
                 return false; // Already eliminated
             }
             
-            // Check how many players will remain after elimination
-            int currentAlive = pillarsMatch.getAlivePlayers().size();
-            boolean willEnd = (currentAlive <= 1); // Will end if 1 or 0 players remain
-            
             // Call PillarsMatch's elimination logic (may call match.end() if winner found)
             pillarsMatch.eliminatePlayer(player);
             
+            // Check if match ended by checking state after elimination
+            // If match.end() was called by eliminatePlayer(), state will be ENDING
+            boolean matchEnded = (match.getState() == com.gamingoasis.minigames.framework.match.MatchState.ENDING);
+            
             // Return true if match ended (exit handling done by match.end())
             // Return false if match continues (BaseMatchListener will call exitHandler)
-            return willEnd;
+            return matchEnded;
         }
         return false;
     }
