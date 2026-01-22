@@ -64,19 +64,42 @@ public class SumoListener extends BaseMatchListener {
             // Get DQ height from platform data (Sumo-specific)
             @SuppressWarnings("unchecked")
             java.util.Map<String, Object> platformData = (java.util.Map<String, Object>) match.getArena().getCustomData("platform");
-            if (platformData != null) {
-                @SuppressWarnings("unchecked")
-                int dqY = (Integer) platformData.getOrDefault("dq_y", 0);
-                
-                // Check if player fell below disqualification height
-                if (player.getLocation().getY() < dqY) {
-                    // Eliminate player (calls our eliminatePlayer method which ends the match)
-                    eliminatePlayer(player, match);
-                    // Exit handler will be called by eliminatePlayer -> match.end()
-                }
+            if (platformData == null) {
+                // Platform data is required for Sumo - arena is misconfigured
+                // Don't attempt fallback DQ checks as Sumo stores dq_y in platform map, not top level
+                plugin.getLogger().warning("Sumo arena " + match.getArena().getName() + " is missing platform data - DQ height check disabled");
+                return;
+            }
+            
+            // Extract dq_y from platform data, handling null values and different numeric types
+            Object dqYObj = platformData.get("dq_y");
+            int dqY;
+            if (dqYObj == null) {
+                // Key missing or value is null - use default
+                dqY = 0;
+                plugin.getLogger().warning("Sumo arena " + match.getArena().getName() + " platform data missing dq_y - using default 0");
             } else {
-                // Fall back to base class DQ height check
-                super.onPlayerMove(event);
+                // Safely convert to int, handling different numeric types (Integer, Long, Double, etc.)
+                try {
+                    if (dqYObj instanceof Number) {
+                        dqY = ((Number) dqYObj).intValue();
+                    } else if (dqYObj instanceof String) {
+                        dqY = Integer.parseInt((String) dqYObj);
+                    } else {
+                        plugin.getLogger().warning("Sumo arena " + match.getArena().getName() + " platform dq_y is not a number (type: " + dqYObj.getClass().getSimpleName() + ") - using default 0");
+                        dqY = 0;
+                    }
+                } catch (NumberFormatException e) {
+                    plugin.getLogger().warning("Sumo arena " + match.getArena().getName() + " platform dq_y cannot be parsed as integer - using default 0");
+                    dqY = 0;
+                }
+            }
+            
+            // Check if player fell below disqualification height
+            if (player.getLocation().getY() < dqY) {
+                // Eliminate player (calls our eliminatePlayer method which ends the match)
+                eliminatePlayer(player, match);
+                // Exit handler will be called by eliminatePlayer -> match.end()
             }
         }
     }

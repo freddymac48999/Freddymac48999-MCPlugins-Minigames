@@ -74,10 +74,11 @@ public abstract class BaseMatchListener implements Listener {
             // Use exit handler to teleport (if match didn't end, match.end() handles exits)
             if (!matchEnded) {
                 exitHandler.exitPlayer(player, ExitHandler.ExitReason.DEATH, match);
+                // Force respawn to prevent death screen (only if match didn't end)
+                // If match ended, match.end() handles teleportation and we shouldn't override it
+                exitHandler.forceRespawn(player);
             }
-            
-            // Force respawn to prevent death screen
-            exitHandler.forceRespawn(player);
+            // If match ended, don't call forceRespawn - match.end() handles everything
         }
     }
     
@@ -132,10 +133,11 @@ public abstract class BaseMatchListener implements Listener {
                 // Use exit handler to teleport and restore inventory (if match didn't end)
                 if (!matchEnded) {
                     exitHandler.exitPlayer(player, ExitHandler.ExitReason.DEATH, match);
+                    // Force respawn to ensure no death screen appears (only if match didn't end)
+                    // If match ended, match.end() handles teleportation and we shouldn't override it
+                    exitHandler.forceRespawn(player);
                 }
-                
-                // Force respawn to ensure no death screen appears
-                exitHandler.forceRespawn(player);
+                // If match ended, don't call forceRespawn - match.end() handles everything
                 
                 return; // Don't process further damage logic
             }
