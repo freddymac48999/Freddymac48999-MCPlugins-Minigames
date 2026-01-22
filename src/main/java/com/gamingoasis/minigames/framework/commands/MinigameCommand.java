@@ -60,6 +60,12 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         
+        // Universal leave command
+        if (subCommand.equals("leave")) {
+            handleUniversalLeave(player);
+            return true;
+        }
+        
         // Universal win command (admin only)
         if (subCommand.equals("win")) {
             if (!sender.hasPermission("minigames.admin") && !sender.isOp()) {
@@ -119,6 +125,7 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage("§7/mg win <player> - Force a player to win their current match (admin)");
         }
         if (sender instanceof Player) {
+            sender.sendMessage("§7/mg leave - Leave your current queue");
             sender.sendMessage("§7/mg <gametype> - Join a minigame queue");
             sender.sendMessage("§7/mg <gametype> join - Join a minigame queue");
             sender.sendMessage("§7/mg <gametype> leave - Leave a minigame queue");
@@ -244,13 +251,46 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    private void handleUniversalLeave(Player player) {
+        // First check if player is in a queue
+        if (queueManager.isInQueue(player)) {
+            if (queueManager.leaveQueue(player)) {
+                player.sendMessage("§aYou have left the queue!");
+            } else {
+                player.sendMessage("§cFailed to leave the queue!");
+            }
+            return;
+        }
+        
+        // Check if player is in a match
+        if (matchManager.isInMatch(player)) {
+            com.gamingoasis.minigames.framework.match.BaseMatch match = matchManager.getMatch(player);
+            if (match != null) {
+                // Use exit handler to restore inventory and teleport player
+                plugin.getExitHandler().exitPlayer(player, com.gamingoasis.minigames.framework.util.ExitHandler.ExitReason.LOSS, match);
+                
+                // Handle player leave logic (winner determination, etc.)
+                match.onPlayerLeave(player);
+                
+                player.sendMessage("§cYou have left the match!");
+            } else {
+                player.sendMessage("§cYou are not in a match!");
+            }
+            return;
+        }
+        
+        // Player is not in a queue or match
+        player.sendMessage("§cYou are not in a queue or match!");
+    }
+
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> completions = new ArrayList<>();
 
         if (args.length == 1) {
-            // First argument: list, reload, win, or minigame names
+            // First argument: list, leave, reload, win, or minigame names
             completions.add("list");
+            completions.add("leave");
             if (sender.hasPermission("minigames.reload") || sender.isOp()) {
                 completions.add("reload");
             }
