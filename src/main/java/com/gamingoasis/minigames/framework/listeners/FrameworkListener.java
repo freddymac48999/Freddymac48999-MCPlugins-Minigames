@@ -10,8 +10,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 public class FrameworkListener implements Listener {
@@ -43,6 +45,26 @@ public class FrameworkListener implements Listener {
             // Handle player leave logic (winner determination, etc.)
             // This must be called even if player is offline to determine match winner
             match.onPlayerLeave(player);
+        }
+    }
+
+    /**
+     * Freezes player movement during countdown (STARTING state)
+     * Prevents players from moving during the 3-2-1 countdown
+     */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onPlayerMove(PlayerMoveEvent event) {
+        Player player = event.getPlayer();
+        BaseMatch match = matchManager.getMatch(player);
+        
+        // Freeze players during countdown
+        if (match != null && match.getState() == MatchState.STARTING) {
+            // Only cancel if player actually moved (not just looking around)
+            if (event.getFrom().getX() != event.getTo().getX() || 
+                event.getFrom().getY() != event.getTo().getY() || 
+                event.getFrom().getZ() != event.getTo().getZ()) {
+                event.setCancelled(true);
+            }
         }
     }
 
@@ -78,14 +100,20 @@ public class FrameworkListener implements Listener {
         Player player = (Player) event.getEntity();
         BaseMatch match = matchManager.getMatch(player);
         
+        // Block ALL damage during countdown (STARTING state) for all minigames
+        if (match != null && match.getState() == MatchState.STARTING) {
+            event.setCancelled(true);
+            return;
+        }
+        
         // Skip all damage protection for Pillars matches - allow all damage types
         if (match instanceof PillarsMatch) {
             return;
         }
         
-        // Prevent natural health loss if player is in a match (starting or in progress)
+        // Prevent natural health loss if player is in a match (in progress)
         // But allow PvP damage and other combat-related damage
-        if (match != null && (match.getState() == MatchState.STARTING || match.getState() == MatchState.IN_PROGRESS)) {
+        if (match != null && match.getState() == MatchState.IN_PROGRESS) {
             EntityDamageEvent.DamageCause cause = event.getCause();
             
             // Block natural damage causes (hunger, fall, fire, etc.) but allow combat
@@ -110,6 +138,36 @@ public class FrameworkListener implements Listener {
                 // Allow combat-related damage (ENTITY_ATTACK, PROJECTILE, etc.)
                 default:
                     break;
+            }
+        }
+    }
+
+    /**
+     * Blocks player attacks during countdown (STARTING state)
+     * Prevents players from attacking each other during the 3-2-1 countdown
+     */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player)) {
+            return;
+        }
+
+        Player victim = (Player) event.getEntity();
+        BaseMatch victimMatch = matchManager.getMatch(victim);
+        
+        // Block attacks if victim is in countdown
+        if (victimMatch != null && victimMatch.getState() == MatchState.STARTING) {
+            event.setCancelled(true);
+            return;
+        }
+        
+        // Also block if attacker is a player in countdown
+        if (event.getDamager() instanceof Player) {
+            Player attacker = (Player) event.getDamager();
+            BaseMatch attackerMatch = matchManager.getMatch(attacker);
+            
+            if (attackerMatch != null && attackerMatch.getState() == MatchState.STARTING) {
+                event.setCancelled(true);
             }
         }
     }
