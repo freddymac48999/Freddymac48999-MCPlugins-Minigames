@@ -36,11 +36,9 @@ public class FrameworkListener implements Listener {
         BaseMatch match = matchManager.getMatch(player);
         if (match != null) {
             // Always use exit handler to restore inventory and handle cleanup
-            // Even if player is not in arena world, they may have disconnected during teleport
-            // ExitHandler checks if player is online and handles gracefully
-            if (player.isOnline()) {
-                exitHandler.exitPlayer(player, ExitHandler.ExitReason.DISCONNECT, match);
-            }
+            // Even if player is offline (PlayerQuitEvent), we need to clear saved inventory
+            // ExitHandler will handle offline players by clearing saved inventory
+            exitHandler.exitPlayer(player, ExitHandler.ExitReason.DISCONNECT, match);
             
             // Handle player leave logic (winner determination, etc.)
             // This must be called even if player is offline to determine match winner

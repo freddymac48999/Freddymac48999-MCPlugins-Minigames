@@ -142,14 +142,29 @@ public abstract class BaseMatch {
 
     /**
      * Called when a player leaves/disconnects
-     * @param player The player who left
+     * Handles offline players correctly by using UUID comparison instead of object equality
+     * @param player The player who left (may be offline during PlayerQuitEvent)
      */
     public void onPlayerLeave(Player player) {
         if (state == MatchState.IN_PROGRESS || state == MatchState.STARTING) {
-            // Determine winner from remaining players
-            List<Player> remaining = getOnlinePlayers();
-            remaining.remove(player);
+            if (player == null) {
+                return;
+            }
             
+            // Get UUID of leaving player for comparison
+            // Player may be offline during PlayerQuitEvent, so we can't rely on object equality
+            UUID leavingPlayerId = player.getUniqueId();
+            
+            // Get online players and filter out the leaving player by UUID
+            List<Player> remaining = new ArrayList<>();
+            for (Player onlinePlayer : getOnlinePlayers()) {
+                // Exclude the leaving player by UUID comparison
+                if (!onlinePlayer.getUniqueId().equals(leavingPlayerId)) {
+                    remaining.add(onlinePlayer);
+                }
+            }
+            
+            // Determine winner from remaining online players
             if (remaining.size() == 1) {
                 end(remaining.get(0));
             } else if (remaining.isEmpty()) {

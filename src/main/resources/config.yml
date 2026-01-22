@@ -7,6 +7,12 @@ settings:
   default_spawn_world: "world"  # Fallback spawn world name
   
   match_countdown_seconds: 3
+  
+  # Command to execute when a player wins a minigame
+  # Use {player} as a placeholder for the winner's name
+  # Example: "give {player} diamond 1" or "money give {player} 100"
+  # Leave empty or set to "" to disable
+  winner_command: ""
 
 # Enable/disable minigames
 minigames:
