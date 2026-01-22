@@ -1,5 +1,6 @@
 package com.gamingoasis.minigames.framework.match;
 
+import com.gamingoasis.minigames.MinigamePlugin;
 import com.gamingoasis.minigames.framework.arena.Arena;
 import com.gamingoasis.minigames.framework.util.*;
 import org.bukkit.Bukkit;
@@ -22,10 +23,13 @@ public abstract class BaseMatch {
     protected final InventoryManager inventoryManager;
     protected final TeleportManager teleportManager;
     protected final CountdownManager countdownManager;
+    protected final ArenaStateManager arenaStateManager;
+    protected final MinigamePlugin plugin;
 
     public BaseMatch(Arena arena, List<Player> players, ExitHandler exitHandler, 
                      InventoryManager inventoryManager, TeleportManager teleportManager, 
-                     CountdownManager countdownManager) {
+                     CountdownManager countdownManager, ArenaStateManager arenaStateManager,
+                     MinigamePlugin plugin) {
         this.matchId = UUID.randomUUID().toString();
         this.arena = arena;
         this.players = new ArrayList<>();
@@ -39,6 +43,8 @@ public abstract class BaseMatch {
         this.inventoryManager = inventoryManager;
         this.teleportManager = teleportManager;
         this.countdownManager = countdownManager;
+        this.arenaStateManager = arenaStateManager;
+        this.plugin = plugin;
     }
 
     public String getMatchId() {
@@ -78,14 +84,61 @@ public abstract class BaseMatch {
 
     /**
      * Called when the match should start
+     * Base implementation handles arena state save/restore
      */
-    public abstract void start();
+    public void start() {
+        setState(MatchState.STARTING);
+        
+        // Save arena state on first match if not already saved (synchronously so restore can use it)
+        if (!arenaStateManager.hasSavedState(arena)) {
+            arenaStateManager.saveArenaState(arena, plugin, false);
+        }
+        
+        // Restore arena state before match starts
+        arenaStateManager.restoreArenaState(arena, plugin);
+        
+        // Call subclass implementation
+        onStart();
+    }
+    
+    /**
+     * Called after arena state is saved/restored
+     * Subclasses should override this instead of start()
+     */
+    protected abstract void onStart();
 
     /**
      * Called when the match should end
+     * Base implementation handles arena state restoration
      * @param winner The winning player, or null if no winner
      */
-    public abstract void end(Player winner);
+    public void end(Player winner) {
+        if (getState() == MatchState.ENDING) {
+            return; // Already ending
+        }
+        
+        setState(MatchState.ENDING);
+        
+        // Call subclass implementation first (cleanup, send messages, etc.)
+        onEnd(winner);
+        
+        // Delay world reset to ensure all delayed teleport checks complete
+        // Longest delay in listeners is 10 ticks, so wait 15 ticks to be safe
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            // Restore arena world state after all player teleport checks have completed
+            arenaStateManager.restoreArenaState(arena, plugin);
+            
+            // Notify registry to release arena and unregister match
+            plugin.getMinigameRegistry().onMatchEnd(this);
+        }, 15L);
+    }
+    
+    /**
+     * Called when the match should end
+     * Subclasses should override this instead of end()
+     * @param winner The winning player, or null if no winner
+     */
+    protected abstract void onEnd(Player winner);
 
     /**
      * Called when a player leaves/disconnects

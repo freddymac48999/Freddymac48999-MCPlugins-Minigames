@@ -30,15 +30,15 @@ public class SumoMatch extends BaseMatch {
               plugin.getExitHandler(), 
               plugin.getInventoryManager(), 
               plugin.getTeleportManager(), 
-              plugin.getCountdownManager());
+              plugin.getCountdownManager(),
+              plugin.getArenaStateManager(),
+              plugin);
         this.plugin = plugin;
         this.sumoMinigame = sumoMinigame;
     }
 
     @Override
-    public void start() {
-        setState(MatchState.STARTING);
-
+    protected void onStart() {
         // Teleport players to spawns
         teleportPlayersToSpawns();
 
@@ -103,13 +103,7 @@ public class SumoMatch extends BaseMatch {
     }
 
     @Override
-    public void end(Player winner) {
-        if (getState() == MatchState.ENDING) {
-            return; // Already ending
-        }
-
-        setState(MatchState.ENDING);
-
+    protected void onEnd(Player winner) {
         // Cancel tasks
         if (countdownTask != null) {
             countdownTask.cancel();
@@ -121,18 +115,14 @@ public class SumoMatch extends BaseMatch {
         // Send end messages and exit players (using framework helper)
         sendEndMessagesAndExit(winner);
 
-        // Note: Platform restoration removed - each arena has its own world, no need to restore
-
-        // Delay notification to ensure arena is fully released
-        // Notify registry to release arena and unregister match
-        plugin.getMinigameRegistry().onMatchEnd(this);
-        
-        // Notify SumoMinigame that arena is available to trigger queue check
+        // Delay notification to ensure arena restoration completes
+        // BaseMatch handles arena restoration and registry notification
+        // We just need to notify SumoMinigame that arena is available
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (sumoMinigame != null) {
                 sumoMinigame.onArenaAvailable(arena.getName());
             }
-        }, 5L); // Small delay to ensure arena is released
+        }, 15L); // Match BaseMatch delay
     }
 
     public PlatformShrinker getPlatformShrinker() {

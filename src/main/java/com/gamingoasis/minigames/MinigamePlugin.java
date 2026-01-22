@@ -25,6 +25,7 @@ public class MinigamePlugin extends JavaPlugin {
     private ExitHandler exitHandler;
     private CountdownManager countdownManager;
     private TeleportManager teleportManager;
+    private ArenaStateManager arenaStateManager;
 
     @Override
     public void onEnable() {
@@ -44,6 +45,7 @@ public class MinigamePlugin extends JavaPlugin {
         exitHandler = new ExitHandler(this, spawnLocationManager, inventoryManager);
         countdownManager = new CountdownManager(this);
         teleportManager = new TeleportManager(spawnLocationManager);
+        arenaStateManager = new ArenaStateManager();
 
         // Register framework listeners
         getServer().getPluginManager().registerEvents(
@@ -149,6 +151,10 @@ public class MinigamePlugin extends JavaPlugin {
     
     public TeleportManager getTeleportManager() {
         return teleportManager;
+    }
+    
+    public ArenaStateManager getArenaStateManager() {
+        return arenaStateManager;
     }
 
     /**

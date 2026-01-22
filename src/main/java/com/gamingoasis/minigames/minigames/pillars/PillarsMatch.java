@@ -38,7 +38,9 @@ public class PillarsMatch extends BaseMatch {
               plugin.getExitHandler(), 
               plugin.getInventoryManager(), 
               plugin.getTeleportManager(), 
-              plugin.getCountdownManager());
+              plugin.getCountdownManager(),
+              plugin.getArenaStateManager(),
+              plugin);
         this.plugin = plugin;
         this.itemPoolManager = itemPoolManager;
         this.pillarsMinigame = pillarsMinigame;
@@ -48,17 +50,7 @@ public class PillarsMatch extends BaseMatch {
     }
 
     @Override
-    public void start() {
-        setState(MatchState.STARTING);
-
-        // Save arena state on first match if not already saved (synchronously so restore can use it)
-        if (!ArenaStateManager.hasSavedState(arena)) {
-            ArenaStateManager.saveArenaState(arena, plugin, false);
-        }
-
-        // Restore arena state before match starts
-        ArenaStateManager.restoreArenaState(arena, plugin);
-
+    protected void onStart() {
         // Save original world border state
         org.bukkit.World world = arena.getWorld();
         org.bukkit.WorldBorder border = world.getWorldBorder();
@@ -358,13 +350,7 @@ public class PillarsMatch extends BaseMatch {
     }
 
     @Override
-    public void end(Player winner) {
-        if (getState() == MatchState.ENDING) {
-            return;
-        }
-
-        setState(MatchState.ENDING);
-
+    protected void onEnd(Player winner) {
         // Cancel all tasks
         if (countdownTask != null) {
             countdownTask.cancel();
@@ -392,16 +378,10 @@ public class PillarsMatch extends BaseMatch {
         // Send end messages and exit players (using framework helper)
         sendEndMessagesAndExit(winner);
 
-        // Delay world reset to ensure all delayed teleport checks complete
-        // Longest delay in PillarsListener is 10 ticks, so wait 15 ticks to be safe
+        // Delay notification to ensure arena restoration completes
+        // BaseMatch handles arena restoration and registry notification
+        // We just need to notify PillarsMinigame that arena is available
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            // Restore arena world state after all player teleport checks have completed
-            ArenaStateManager.restoreArenaState(arena, plugin);
-            
-            // Notify registry to release arena and unregister match
-            plugin.getMinigameRegistry().onMatchEnd(this);
-            
-            // Notify PillarsMinigame that arena is available to trigger queue check
             if (pillarsMinigame != null) {
                 pillarsMinigame.onArenaAvailable(arena.getName());
             }
