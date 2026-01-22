@@ -205,8 +205,8 @@ public class SumoConfig {
         switch (arenaType) {
             case "type1":  // 1v1
                 return 2;
-            case "type2":  // 4 FFA
-                return 2;
+            case "type2":  // 4 FFA - trigger 30s countdown at 3
+                return 3;
             default:
                 return 0;
         }
@@ -224,5 +224,12 @@ public class SumoConfig {
             default:
                 return 0;
         }
+    }
+
+    /**
+     * Returns true if the arena type requires a waiting period (30s countdown) after trigger threshold
+     */
+    public static boolean needsWaitingPeriod(String arenaType) {
+        return "type2".equals(arenaType);
     }
 }
