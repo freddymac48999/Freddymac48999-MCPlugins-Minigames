@@ -196,6 +196,19 @@ public abstract class BaseMatch {
     }
     
     /**
+     * Signals that a player has lost the match
+     * Plugin-level method for minigames to easily signal a loss
+     * Restores inventory, resets state, and teleports player to spawn
+     * 
+     * @param player The player who lost
+     */
+    protected void signalPlayerLoss(Player player) {
+        if (player != null && player.isOnline()) {
+            exitHandler.exitPlayer(player, ExitHandler.ExitReason.LOSS, this);
+        }
+    }
+    
+    /**
      * Sends victory/defeat messages to all players and exits them
      * Helper method to eliminate duplicate code in match end() methods
      * 

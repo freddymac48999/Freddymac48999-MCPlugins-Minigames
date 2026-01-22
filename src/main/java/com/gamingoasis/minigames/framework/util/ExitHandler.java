@@ -70,7 +70,11 @@ public class ExitHandler {
         player.teleport(spawnLocation);
         
         // Additional safety checks after teleport
+        // Use 2 ticks delay to ensure teleport completes and fall damage is fully prevented
         org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            // Always remove teleporting flag, even if player went offline
+            teleportingPlayers.remove(player.getUniqueId());
+            
             if (player.isOnline()) {
                 player.setFallDistance(0);
                 player.setFireTicks(0);
@@ -79,9 +83,7 @@ public class ExitHandler {
                     player.setHealth(player.getMaxHealth());
                 }
             }
-            // Remove teleporting flag after delay
-            teleportingPlayers.remove(player.getUniqueId());
-        }, 1L);
+        }, 2L);
     }
     
     /**
