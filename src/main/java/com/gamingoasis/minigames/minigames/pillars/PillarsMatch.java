@@ -4,8 +4,8 @@ import com.gamingoasis.minigames.MinigamePlugin;
 import com.gamingoasis.minigames.framework.arena.Arena;
 import com.gamingoasis.minigames.framework.match.BaseMatch;
 import com.gamingoasis.minigames.framework.match.MatchState;
+import com.gamingoasis.minigames.framework.util.ExitHandler;
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -28,16 +28,19 @@ public class PillarsMatch extends BaseMatch {
     private BukkitTask itemDistributionTask;
     private BukkitTask lavaRiseTask;
     private LavaRiser lavaRiser;
-    private Set<UUID> teleportingPlayers = new HashSet<>();
     private List<UUID> alivePlayers = new ArrayList<>();
     private double originalBorderSize;
     private org.bukkit.Location originalBorderCenter;
     private org.bukkit.Difficulty originalDifficulty;
-    private Map<UUID, ItemStack[]> savedInventories = new HashMap<>();
-    private Map<UUID, ItemStack[]> savedArmor = new HashMap<>();
 
     public PillarsMatch(Arena arena, List<Player> players, MinigamePlugin plugin, ItemPoolManager itemPoolManager, PillarsMinigame pillarsMinigame) {
-        super(arena, players);
+        super(arena, players, 
+              plugin.getExitHandler(), 
+              plugin.getInventoryManager(), 
+              plugin.getTeleportManager(), 
+              plugin.getCountdownManager(),
+              plugin.getArenaStateManager(),
+              plugin);
         this.plugin = plugin;
         this.itemPoolManager = itemPoolManager;
         this.pillarsMinigame = pillarsMinigame;
@@ -47,17 +50,7 @@ public class PillarsMatch extends BaseMatch {
     }
 
     @Override
-    public void start() {
-        setState(MatchState.STARTING);
-
-        // Save arena state on first match if not already saved (synchronously so restore can use it)
-        if (!ArenaStateManager.hasSavedState(arena)) {
-            ArenaStateManager.saveArenaState(arena, plugin, false);
-        }
-
-        // Restore arena state before match starts
-        ArenaStateManager.restoreArenaState(arena, plugin);
-
+    protected void onStart() {
         // Save original world border state
         org.bukkit.World world = arena.getWorld();
         org.bukkit.WorldBorder border = world.getWorldBorder();
@@ -71,79 +64,13 @@ public class PillarsMatch extends BaseMatch {
         // Set world border around arena
         setWorldBorder();
 
-        // Clear inventories and teleport players to spawns
-        clearInventoriesAndTeleportToSpawns();
+        // Clear inventories and teleport players to spawns (uses InventoryManager and TeleportManager)
+        teleportPlayersToSpawns();
 
         // Start countdown
         startCountdown();
     }
     
-    /**
-     * Clears all player inventories and teleports them to their spawn locations
-     */
-    private void clearInventoriesAndTeleportToSpawns() {
-        List<org.bukkit.Location> spawns = arena.getSpawnLocations();
-        List<Player> onlinePlayers = getOnlinePlayers();
-        
-        for (int i = 0; i < onlinePlayers.size() && i < spawns.size(); i++) {
-            Player player = onlinePlayers.get(i);
-            UUID playerId = player.getUniqueId();
-            
-            // Save player's inventory before clearing
-            ItemStack[] contents = player.getInventory().getContents();
-            ItemStack[] savedContents = new ItemStack[contents.length];
-            for (int j = 0; j < contents.length; j++) {
-                savedContents[j] = contents[j] != null ? contents[j].clone() : null;
-            }
-            savedInventories.put(playerId, savedContents);
-            
-            ItemStack[] armor = player.getInventory().getArmorContents();
-            ItemStack[] savedArmorContents = new ItemStack[armor.length];
-            for (int j = 0; j < armor.length; j++) {
-                savedArmorContents[j] = armor[j] != null ? armor[j].clone() : null;
-            }
-            savedArmor.put(playerId, savedArmorContents);
-            
-            // Clear inventory before teleporting (players start with nothing)
-            player.getInventory().clear();
-            player.getInventory().setArmorContents(null);
-            
-            // Clear all potion effects
-            for (org.bukkit.potion.PotionEffect effect : player.getActivePotionEffects()) {
-                player.removePotionEffect(effect.getType());
-            }
-            
-            // Reset player state
-            player.setHealth(player.getMaxHealth());
-            player.setFoodLevel(20);
-            player.setSaturation(20);
-            player.setExhaustion(0);
-            player.setFireTicks(0);
-            player.setFallDistance(0);
-            
-            // Teleport to spawn
-            player.teleport(spawns.get(i));
-        }
-    }
-    
-    /**
-     * Restores a player's saved inventory
-     */
-    public void restorePlayerInventory(Player player) {
-        UUID playerId = player.getUniqueId();
-        
-        // Restore inventory
-        ItemStack[] savedContents = savedInventories.remove(playerId);
-        if (savedContents != null) {
-            player.getInventory().setContents(savedContents);
-        }
-        
-        // Restore armor
-        ItemStack[] savedArmorContents = savedArmor.remove(playerId);
-        if (savedArmorContents != null) {
-            player.getInventory().setArmorContents(savedArmorContents);
-        }
-    }
 
     private void setWorldBorder() {
         ArenaBounds bounds = ArenaBounds.fromCustomData(arena.getCustomData());
@@ -165,42 +92,32 @@ public class PillarsMatch extends BaseMatch {
     private void startCountdown() {
         List<Player> onlinePlayers = getOnlinePlayers();
         
-        countdownTask = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
-            private int countdown = COUNTDOWN_SECONDS;
-
-            @Override
-            public void run() {
-                if (countdown > 0) {
-                    String message = "§6§l" + countdown;
-                    for (Player player : onlinePlayers) {
-                        player.sendTitle(message, "", 0, 20, 10);
-                        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 1.0f);
-                    }
-                    countdown--;
-                } else {
-                    setState(MatchState.IN_PROGRESS);
-                    startTime = System.currentTimeMillis();
-                    
-                    // Select random mode
-                    activeMode = selectRandomMode();
-                    
-                    String modeName = formatModeName(activeMode);
-                    for (Player player : onlinePlayers) {
-                        player.sendTitle("§a§lFIGHT!", "§7Gamemode: " + modeName, 0, 40, 40);
-                        player.sendMessage("§6§lPillars of Fortune §7- Gamemode: " + modeName);
-                        player.playSound(player.getLocation(), Sound.ENTITY_WITHER_SPAWN, 1.0f, 1.0f);
-                    }
-
-                    // Apply mode-specific setup
-                    applyModeEffects();
-                    
-                    // Start item distribution
-                    startItemDistribution();
-                    
-                    countdownTask.cancel();
+        // Select random mode before countdown (so we can show it in fight message)
+        activeMode = selectRandomMode();
+        String modeName = formatModeName(activeMode);
+        
+        countdownTask = countdownManager.startCountdown(
+            onlinePlayers, 
+            COUNTDOWN_SECONDS, 
+            "§a§lFIGHT!", 
+            "§7Gamemode: " + modeName,
+            () -> {
+                // Countdown complete - start the match
+                setState(MatchState.IN_PROGRESS);
+                startTime = System.currentTimeMillis();
+                
+                // Send mode message to players
+                for (Player player : onlinePlayers) {
+                    player.sendMessage("§6§lPillars of Fortune §7- Gamemode: " + modeName);
                 }
+
+                // Apply mode-specific setup
+                applyModeEffects();
+                
+                // Start item distribution
+                startItemDistribution();
             }
-        }, 0L, 20L);
+        );
     }
 
     private RoundMode selectRandomMode() {
@@ -295,6 +212,7 @@ public class PillarsMatch extends BaseMatch {
         long riseIntervalTicks = riseIntervalSeconds * 20L;
 
         // Initialize lava riser starting FROM the DQ height
+        @SuppressWarnings("unchecked")
         int startY = (Integer) arena.getCustomData().getOrDefault("dq_y", 0);
         ArenaBounds bounds = ArenaBounds.fromCustomData(arena.getCustomData());
         if (bounds == null) {
@@ -423,19 +341,6 @@ public class PillarsMatch extends BaseMatch {
         return activeMode;
     }
 
-
-    public void setTeleportingPlayer(Player player, boolean teleporting) {
-        if (teleporting) {
-            teleportingPlayers.add(player.getUniqueId());
-        } else {
-            teleportingPlayers.remove(player.getUniqueId());
-        }
-    }
-
-    public boolean isTeleportingPlayer(Player player) {
-        return teleportingPlayers.contains(player.getUniqueId());
-    }
-
     public void setLavaRiser(LavaRiser lavaRiser) {
         this.lavaRiser = lavaRiser;
     }
@@ -445,13 +350,7 @@ public class PillarsMatch extends BaseMatch {
     }
 
     @Override
-    public void end(Player winner) {
-        if (getState() == MatchState.ENDING) {
-            return;
-        }
-
-        setState(MatchState.ENDING);
-
+    protected void onEnd(Player winner) {
         // Cancel all tasks
         if (countdownTask != null) {
             countdownTask.cancel();
@@ -476,48 +375,13 @@ public class PillarsMatch extends BaseMatch {
         // Restore original world border
         restoreWorldBorder();
 
-        // Send end messages
-        List<Player> onlinePlayers = getOnlinePlayers();
-        if (winner != null) {
-            for (Player player : onlinePlayers) {
-                if (player.equals(winner)) {
-                    player.sendTitle("§a§lVICTORY!", "§7You won the match!", 0, 60, 20);
-                } else {
-                    player.sendTitle("§c§lDEFEAT", "§7Better luck next time!", 0, 60, 20);
-                }
-            }
-        }
+        // Send end messages and exit players (using framework helper)
+        sendEndMessagesAndExit(winner);
 
-        // Teleport players back to world spawn and clear their inventories
-        if (!onlinePlayers.isEmpty()) {
-            FileConfiguration config = plugin.getConfig();
-            String spawnWorldName = config.getString("settings.default_spawn_world", "world");
-            Location spawnLocation;
-            
-            if (Bukkit.getWorld(spawnWorldName) != null) {
-                spawnLocation = Bukkit.getWorld(spawnWorldName).getSpawnLocation();
-            } else {
-                spawnLocation = onlinePlayers.get(0).getWorld().getSpawnLocation();
-            }
-            
-            // Restore all player inventories before teleporting
-            for (Player player : onlinePlayers) {
-                restorePlayerInventory(player);
-            }
-            
-            teleportPlayersToSpawn(spawnLocation);
-        }
-
-        // Delay world reset to ensure all delayed teleport checks complete
-        // Longest delay in PillarsListener is 10 ticks, so wait 15 ticks to be safe
+        // Delay notification to ensure arena restoration completes
+        // BaseMatch handles arena restoration and registry notification
+        // We just need to notify PillarsMinigame that arena is available
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            // Restore arena world state after all player teleport checks have completed
-            ArenaStateManager.restoreArenaState(arena, plugin);
-            
-            // Notify registry to release arena and unregister match
-            plugin.getMinigameRegistry().onMatchEnd(this);
-            
-            // Notify PillarsMinigame that arena is available to trigger queue check
             if (pillarsMinigame != null) {
                 pillarsMinigame.onArenaAvailable(arena.getName());
             }

@@ -23,11 +23,13 @@ public class PlatformShrinker {
 
     public PlatformShrinker(Arena arena, Map<String, Object> platformData) {
         this.arena = arena;
-        this.originalMinX = (Integer) platformData.get("min_x");
-        this.originalMaxX = (Integer) platformData.get("max_x");
-        this.originalMinZ = (Integer) platformData.get("min_z");
-        this.originalMaxZ = (Integer) platformData.get("max_z");
-        this.floorY = (Integer) platformData.get("floor_y");
+        
+        // Safely extract integer values, handling different numeric types
+        this.originalMinX = safeGetInt(platformData, "min_x", 0);
+        this.originalMaxX = safeGetInt(platformData, "max_x", 0);
+        this.originalMinZ = safeGetInt(platformData, "min_z", 0);
+        this.originalMaxZ = safeGetInt(platformData, "max_z", 0);
+        this.floorY = safeGetInt(platformData, "floor_y", 0);
         this.shrinkIteration = 0;
         this.originalBlocks = new HashMap<>();
         this.originalBlocksCaptured = false;
@@ -341,5 +343,34 @@ public class PlatformShrinker {
 
     public int getShrinkIteration() {
         return shrinkIteration;
+    }
+    
+    /**
+     * Safely extracts an integer value from a map, handling different numeric types
+     * 
+     * @param map The map to extract from
+     * @param key The key to look up
+     * @param defaultValue The default value if key is missing or invalid
+     * @return The integer value, or defaultValue if not found/invalid
+     */
+    private static int safeGetInt(Map<String, Object> map, String key, int defaultValue) {
+        Object value = map.get(key);
+        if (value == null) {
+            return defaultValue;
+        }
+        
+        try {
+            if (value instanceof Number) {
+                return ((Number) value).intValue();
+            } else if (value instanceof String) {
+                return Integer.parseInt((String) value);
+            } else {
+                org.bukkit.Bukkit.getLogger().warning("Platform data key '" + key + "' is not a number (type: " + value.getClass().getSimpleName() + ") - using default " + defaultValue);
+                return defaultValue;
+            }
+        } catch (NumberFormatException e) {
+            org.bukkit.Bukkit.getLogger().warning("Platform data key '" + key + "' cannot be parsed as integer - using default " + defaultValue);
+            return defaultValue;
+        }
     }
 }

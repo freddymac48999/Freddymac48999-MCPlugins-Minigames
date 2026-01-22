@@ -7,6 +7,7 @@ import com.gamingoasis.minigames.framework.listeners.FrameworkListener;
 import com.gamingoasis.minigames.framework.match.MatchManager;
 import com.gamingoasis.minigames.framework.queue.QueueManager;
 import com.gamingoasis.minigames.framework.registry.MinigameRegistry;
+import com.gamingoasis.minigames.framework.util.*;
 import com.gamingoasis.minigames.minigames.sumo.SumoMinigame;
 import com.gamingoasis.minigames.minigames.pillars.PillarsMinigame;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -17,6 +18,14 @@ public class MinigamePlugin extends JavaPlugin {
     private MatchManager matchManager;
     private MinigameRegistry minigameRegistry;
     private QueueManager queueManager;
+    
+    // New framework managers
+    private SpawnLocationManager spawnLocationManager;
+    private InventoryManager inventoryManager;
+    private ExitHandler exitHandler;
+    private CountdownManager countdownManager;
+    private TeleportManager teleportManager;
+    private ArenaStateManager arenaStateManager;
 
     @Override
     public void onEnable() {
@@ -29,10 +38,18 @@ public class MinigamePlugin extends JavaPlugin {
         matchManager = new MatchManager();
         minigameRegistry = new MinigameRegistry(arenaManager, matchManager);
         queueManager = new QueueManager(minigameRegistry, arenaManager, matchManager, this);
+        
+        // Initialize new framework managers
+        spawnLocationManager = new SpawnLocationManager(this);
+        inventoryManager = new InventoryManager();
+        exitHandler = new ExitHandler(this, spawnLocationManager, inventoryManager);
+        countdownManager = new CountdownManager(this);
+        teleportManager = new TeleportManager(spawnLocationManager);
+        arenaStateManager = new ArenaStateManager();
 
         // Register framework listeners
         getServer().getPluginManager().registerEvents(
-                new FrameworkListener(queueManager, matchManager), this);
+                new FrameworkListener(queueManager, matchManager, exitHandler), this);
 
         // Register framework command
         MinigameCommand command = new MinigameCommand(this, minigameRegistry, queueManager, matchManager);
@@ -63,6 +80,9 @@ public class MinigamePlugin extends JavaPlugin {
         }
         if (arenaManager != null) {
             arenaManager.clear();
+        }
+        if (inventoryManager != null) {
+            inventoryManager.clearAll();
         }
 
         getLogger().info("Minigame Framework has been disabled!");
@@ -111,6 +131,30 @@ public class MinigamePlugin extends JavaPlugin {
 
     public QueueManager getQueueManager() {
         return queueManager;
+    }
+    
+    public SpawnLocationManager getSpawnLocationManager() {
+        return spawnLocationManager;
+    }
+    
+    public InventoryManager getInventoryManager() {
+        return inventoryManager;
+    }
+    
+    public ExitHandler getExitHandler() {
+        return exitHandler;
+    }
+    
+    public CountdownManager getCountdownManager() {
+        return countdownManager;
+    }
+    
+    public TeleportManager getTeleportManager() {
+        return teleportManager;
+    }
+    
+    public ArenaStateManager getArenaStateManager() {
+        return arenaStateManager;
     }
 
     /**

@@ -1,6 +1,8 @@
 package com.gamingoasis.minigames.framework.match;
 
+import com.gamingoasis.minigames.MinigamePlugin;
 import com.gamingoasis.minigames.framework.arena.Arena;
+import com.gamingoasis.minigames.framework.util.*;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -15,8 +17,19 @@ public abstract class BaseMatch {
     protected final List<UUID> players;
     protected MatchState state;
     protected long startTime;
+    
+    // Framework managers
+    protected final ExitHandler exitHandler;
+    protected final InventoryManager inventoryManager;
+    protected final TeleportManager teleportManager;
+    protected final CountdownManager countdownManager;
+    protected final ArenaStateManager arenaStateManager;
+    protected final MinigamePlugin plugin;
 
-    public BaseMatch(Arena arena, List<Player> players) {
+    public BaseMatch(Arena arena, List<Player> players, ExitHandler exitHandler, 
+                     InventoryManager inventoryManager, TeleportManager teleportManager, 
+                     CountdownManager countdownManager, ArenaStateManager arenaStateManager,
+                     MinigamePlugin plugin) {
         this.matchId = UUID.randomUUID().toString();
         this.arena = arena;
         this.players = new ArrayList<>();
@@ -25,6 +38,13 @@ public abstract class BaseMatch {
         }
         this.state = MatchState.WAITING;
         this.startTime = 0;
+        
+        this.exitHandler = exitHandler;
+        this.inventoryManager = inventoryManager;
+        this.teleportManager = teleportManager;
+        this.countdownManager = countdownManager;
+        this.arenaStateManager = arenaStateManager;
+        this.plugin = plugin;
     }
 
     public String getMatchId() {
@@ -64,14 +84,61 @@ public abstract class BaseMatch {
 
     /**
      * Called when the match should start
+     * Base implementation handles arena state save/restore
      */
-    public abstract void start();
+    public void start() {
+        setState(MatchState.STARTING);
+        
+        // Save arena state on first match if not already saved (synchronously so restore can use it)
+        if (!arenaStateManager.hasSavedState(arena)) {
+            arenaStateManager.saveArenaState(arena, plugin, false);
+        }
+        
+        // Restore arena state before match starts
+        arenaStateManager.restoreArenaState(arena, plugin);
+        
+        // Call subclass implementation
+        onStart();
+    }
+    
+    /**
+     * Called after arena state is saved/restored
+     * Subclasses should override this instead of start()
+     */
+    protected abstract void onStart();
 
     /**
      * Called when the match should end
+     * Base implementation handles arena state restoration
      * @param winner The winning player, or null if no winner
      */
-    public abstract void end(Player winner);
+    public void end(Player winner) {
+        if (getState() == MatchState.ENDING) {
+            return; // Already ending
+        }
+        
+        setState(MatchState.ENDING);
+        
+        // Call subclass implementation first (cleanup, send messages, etc.)
+        onEnd(winner);
+        
+        // Delay world reset to ensure all delayed teleport checks complete
+        // Longest delay in listeners is 10 ticks, so wait 15 ticks to be safe
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            // Restore arena world state after all player teleport checks have completed
+            arenaStateManager.restoreArenaState(arena, plugin);
+            
+            // Notify registry to release arena and unregister match
+            plugin.getMinigameRegistry().onMatchEnd(this);
+        }, 15L);
+    }
+    
+    /**
+     * Called when the match should end
+     * Subclasses should override this instead of end()
+     * @param winner The winning player, or null if no winner
+     */
+    protected abstract void onEnd(Player winner);
 
     /**
      * Called when a player leaves/disconnects
@@ -92,30 +159,66 @@ public abstract class BaseMatch {
     }
 
     /**
-     * Teleports all players to their spawn locations
+     * Teleports all players to their arena spawn locations
+     * Clears and saves inventories, resets player state
      */
     protected void teleportPlayersToSpawns() {
-        List<Location> spawns = arena.getSpawnLocations();
         List<Player> onlinePlayers = getOnlinePlayers();
         
-        for (int i = 0; i < onlinePlayers.size() && i < spawns.size(); i++) {
-            Player player = onlinePlayers.get(i);
-            player.teleport(spawns.get(i));
-            // Set full health and hunger when entering arena
-            player.setHealth(player.getMaxHealth());
-            player.setFoodLevel(20);
-            player.setSaturation(20.0f);
-            player.setExhaustion(0.0f);
+        // Save and clear inventories for all players
+        for (Player player : onlinePlayers) {
+            inventoryManager.saveAndClearInventory(player);
         }
+        
+        // Teleport to arena spawns (resets state automatically)
+        teleportManager.teleportToArenaSpawns(onlinePlayers, arena);
     }
 
     /**
-     * Teleports all players back to world spawn
+     * Teleports all players to spawn/lobby using exit handler
+     * Restores inventories and resets state
      */
-    protected void teleportPlayersToSpawn(Location spawnLocation) {
+    protected void teleportPlayersToSpawn() {
         for (Player player : getOnlinePlayers()) {
             if (player.isOnline()) {
-                player.teleport(spawnLocation);
+                exitHandler.exitPlayer(player, ExitHandler.ExitReason.LOSS, this);
+            }
+        }
+    }
+    
+    /**
+     * Gets the spawn location from config
+     * 
+     * @return The spawn location
+     */
+    protected Location getSpawnLocation() {
+        return teleportManager.getSpawnLocation();
+    }
+    
+    /**
+     * Sends victory/defeat messages to all players and exits them
+     * Helper method to eliminate duplicate code in match end() methods
+     * 
+     * @param winner The winning player, or null if no winner
+     */
+    protected void sendEndMessagesAndExit(Player winner) {
+        List<Player> onlinePlayers = getOnlinePlayers();
+        if (winner != null) {
+            for (Player player : onlinePlayers) {
+                if (player.equals(winner)) {
+                    player.sendTitle("§a§lVICTORY!", "§7You won the match!", 0, 60, 20);
+                    // Winner exits with WIN reason
+                    exitHandler.exitPlayer(player, ExitHandler.ExitReason.WIN, this);
+                } else {
+                    player.sendTitle("§c§lDEFEAT", "§7Better luck next time!", 0, 60, 20);
+                    // Losers exit with LOSS reason
+                    exitHandler.exitPlayer(player, ExitHandler.ExitReason.LOSS, this);
+                }
+            }
+        } else {
+            // No winner - all players lose
+            for (Player player : onlinePlayers) {
+                exitHandler.exitPlayer(player, ExitHandler.ExitReason.LOSS, this);
             }
         }
     }

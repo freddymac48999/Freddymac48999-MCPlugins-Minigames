@@ -1,8 +1,9 @@
-package com.gamingoasis.minigames.minigames.pillars;
+package com.gamingoasis.minigames.framework.util;
 
 import com.gamingoasis.minigames.MinigamePlugin;
 import com.gamingoasis.minigames.framework.arena.Arena;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -13,37 +14,49 @@ import org.bukkit.entity.EntityType;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 
 /**
- * Manages saving and restoring arena world state
+ * Manages saving and restoring arena world state for all minigames
  */
 public class ArenaStateManager {
     private static final String SAVE_DIR = "arenas/saved";
+    private static final int DEFAULT_BUFFER = 10;
 
     /**
      * Checks if a saved state exists for the arena
      */
-    public static boolean hasSavedState(Arena arena) {
+    public boolean hasSavedState(Arena arena) {
         Path saveFile = getSaveFile(arena);
-        return Files.exists(saveFile);
+        return saveFile != null && Files.exists(saveFile);
     }
 
     /**
      * Saves the current arena state to file
      * @param async If true, save asynchronously. If false, save synchronously (blocking).
      */
-    public static void saveArenaState(Arena arena, MinigamePlugin plugin, boolean async) {
-        ArenaBounds bounds = ArenaBounds.fromCustomData(arena.getCustomData());
+    public void saveArenaState(Arena arena, MinigamePlugin plugin, boolean async) {
+        int[] bounds = getArenaBounds(arena);
         if (bounds == null) {
             plugin.getLogger().warning("Cannot save arena state: no bounds for " + arena.getName());
             return;
         }
 
+        int minX = bounds[0];
+        int maxX = bounds[1];
+        int minZ = bounds[2];
+        int maxZ = bounds[3];
+
         Runnable saveTask = () -> {
             try {
                 Path saveFile = getSaveFile(arena);
+                if (saveFile == null) {
+                    plugin.getLogger().warning("Cannot save arena state: could not get save file for " + arena.getName());
+                    return;
+                }
                 Files.createDirectories(saveFile.getParent());
 
                 World world = arena.getWorld();
@@ -54,6 +67,7 @@ public class ArenaStateManager {
 
                 // Determine Y range - save a reasonable height above and below
                 Object dqYObj = arena.getCustomData("dq_y");
+                @SuppressWarnings("unchecked")
                 int dqY = (dqYObj != null) ? (Integer) dqYObj : 0;
                 int minY = Math.min(dqY - 20, 0); // Save 20 blocks below DQ or to bedrock
                 int maxY = 320; // Maximum build height
@@ -61,21 +75,21 @@ public class ArenaStateManager {
                 try (DataOutputStream out = new DataOutputStream(
                         new BufferedOutputStream(Files.newOutputStream(saveFile)))) {
                     // Write header
-                    out.writeUTF("PILLARS_ARENA_STATE");
+                    out.writeUTF("ARENA_STATE");
                     out.writeInt(1); // Version
 
                     // Write bounds
-                    out.writeInt(bounds.getMinX());
-                    out.writeInt(bounds.getMaxX());
-                    out.writeInt(bounds.getMinZ());
-                    out.writeInt(bounds.getMaxZ());
+                    out.writeInt(minX);
+                    out.writeInt(maxX);
+                    out.writeInt(minZ);
+                    out.writeInt(maxZ);
                     out.writeInt(minY);
                     out.writeInt(maxY);
 
                     // Write blocks
                     int blockCount = 0;
-                    for (int x = bounds.getMinX(); x <= bounds.getMaxX(); x++) {
-                        for (int z = bounds.getMinZ(); z <= bounds.getMaxZ(); z++) {
+                    for (int x = minX; x <= maxX; x++) {
+                        for (int z = minZ; z <= maxZ; z++) {
                             for (int y = minY; y <= maxY; y++) {
                                 Block block = world.getBlockAt(x, y, z);
                                 BlockData blockData = block.getBlockData();
@@ -106,21 +120,21 @@ public class ArenaStateManager {
     /**
      * Saves the current arena state to file asynchronously
      */
-    public static void saveArenaState(Arena arena, MinigamePlugin plugin) {
+    public void saveArenaState(Arena arena, MinigamePlugin plugin) {
         saveArenaState(arena, plugin, true);
     }
 
     /**
      * Restores arena state from saved file
      */
-    public static void restoreArenaState(Arena arena, MinigamePlugin plugin) {
+    public void restoreArenaState(Arena arena, MinigamePlugin plugin) {
         Path saveFile = getSaveFile(arena);
-        if (!Files.exists(saveFile)) {
+        if (saveFile == null || !Files.exists(saveFile)) {
             // No saved state yet - will be saved after first match
             return;
         }
 
-        ArenaBounds bounds = ArenaBounds.fromCustomData(arena.getCustomData());
+        int[] bounds = getArenaBounds(arena);
         if (bounds == null) {
             plugin.getLogger().warning("Cannot restore arena state: no bounds for " + arena.getName());
             return;
@@ -132,23 +146,29 @@ public class ArenaStateManager {
             return;
         }
 
+        int minX = bounds[0];
+        int maxX = bounds[1];
+        int minZ = bounds[2];
+        int maxZ = bounds[3];
+
         // Clean up all entities (mobs, dropped items, projectiles, etc.) within arena bounds
-        cleanupEntities(world, bounds, plugin);
+        cleanupEntities(world, minX, maxX, minZ, maxZ, plugin);
 
         // Clear all fluid blocks (lava and water, source and flowing) before restoring saved state
         // This ensures flowing fluids don't persist after restoration
         // Extend the clearing area beyond bounds to catch fluids that spread outside
         Object dqYObj = arena.getCustomData("dq_y");
+        @SuppressWarnings("unchecked")
         int dqY = (dqYObj != null) ? (Integer) dqYObj : 0;
         int minY = Math.min(dqY - 20, -64); // Clear 20 blocks below DQ or to bedrock
         int maxY = 320; // Maximum build height
         
         // Add large buffer around arena bounds to catch flowing fluids that spread outside
         int fluidBuffer = 25; // Clear fluids 25 blocks outside arena bounds (increased for safety)
-        int clearMinX = bounds.getMinX() - fluidBuffer;
-        int clearMaxX = bounds.getMaxX() + fluidBuffer;
-        int clearMinZ = bounds.getMinZ() - fluidBuffer;
-        int clearMaxZ = bounds.getMaxZ() + fluidBuffer;
+        int clearMinX = minX - fluidBuffer;
+        int clearMaxX = maxX + fluidBuffer;
+        int clearMinZ = minZ - fluidBuffer;
+        int clearMaxZ = maxZ + fluidBuffer;
         
         int fluidsCleared = 0;
         for (int x = clearMinX; x <= clearMaxX; x++) {
@@ -174,8 +194,9 @@ public class ArenaStateManager {
             
             // Read header
             String header = in.readUTF();
-            if (!header.equals("PILLARS_ARENA_STATE")) {
-                plugin.getLogger().warning("Invalid arena state file for " + arena.getName());
+            if (!header.equals("ARENA_STATE") && !header.equals("PILLARS_ARENA_STATE")) {
+                // Support both old and new headers for migration
+                plugin.getLogger().warning("Invalid arena state file for " + arena.getName() + " (header: " + header + ")");
                 return;
             }
 
@@ -243,10 +264,53 @@ public class ArenaStateManager {
     }
 
     /**
+     * Gets arena bounds from customData or calculates from spawn locations
+     * @return int array [minX, maxX, minZ, maxZ] or null if cannot determine
+     */
+    private int[] getArenaBounds(Arena arena) {
+        // Try to get from customData first
+        Object boundsObj = arena.getCustomData("arena_bounds");
+        if (boundsObj instanceof Map) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> bounds = (Map<String, Object>) boundsObj;
+            Integer minX = (Integer) bounds.get("min_x");
+            Integer maxX = (Integer) bounds.get("max_x");
+            Integer minZ = (Integer) bounds.get("min_z");
+            Integer maxZ = (Integer) bounds.get("max_z");
+            if (minX != null && maxX != null && minZ != null && maxZ != null) {
+                return new int[]{minX, maxX, minZ, maxZ};
+            }
+        }
+        
+        // Fallback: calculate from spawn locations
+        List<Location> spawns = arena.getSpawnLocations();
+        if (spawns == null || spawns.isEmpty()) {
+            return null;
+        }
+        
+        int minX = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        
+        for (Location spawn : spawns) {
+            int x = spawn.getBlockX();
+            int z = spawn.getBlockZ();
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
+            minZ = Math.min(minZ, z);
+            maxZ = Math.max(maxZ, z);
+        }
+        
+        // Add buffer
+        return new int[]{minX - DEFAULT_BUFFER, maxX + DEFAULT_BUFFER, minZ - DEFAULT_BUFFER, maxZ + DEFAULT_BUFFER};
+    }
+
+    /**
      * Removes all entities within the arena bounds (with expanded buffer to catch mobs outside)
      */
-    private static void cleanupEntities(World world, ArenaBounds bounds, MinigamePlugin plugin) {
-        if (bounds == null || world == null) {
+    private void cleanupEntities(World world, int minX, int maxX, int minZ, int maxZ, MinigamePlugin plugin) {
+        if (world == null) {
             return;
         }
 
@@ -257,10 +321,10 @@ public class ArenaStateManager {
 
         // Expand bounds with buffer to catch mobs that wandered outside arena
         int entityBuffer = 25; // Same buffer as fluid clearing
-        int clearMinX = bounds.getMinX() - entityBuffer;
-        int clearMaxX = bounds.getMaxX() + entityBuffer;
-        int clearMinZ = bounds.getMinZ() - entityBuffer;
-        int clearMaxZ = bounds.getMaxZ() + entityBuffer;
+        int clearMinX = minX - entityBuffer;
+        int clearMaxX = maxX + entityBuffer;
+        int clearMinZ = minZ - entityBuffer;
+        int clearMaxZ = maxZ + entityBuffer;
 
         int entityCount = 0;
         for (Entity entity : world.getEntities()) {
@@ -269,7 +333,7 @@ public class ArenaStateManager {
                 continue;
             }
 
-            org.bukkit.Location loc = entity.getLocation();
+            Location loc = entity.getLocation();
             int x = loc.getBlockX();
             int y = loc.getBlockY();
             int z = loc.getBlockZ();
@@ -288,7 +352,7 @@ public class ArenaStateManager {
         }
     }
 
-    private static Path getSaveFile(Arena arena) {
+    private Path getSaveFile(Arena arena) {
         MinigamePlugin plugin = (MinigamePlugin) Bukkit.getPluginManager()
                 .getPlugin("MinigameFramework");
         if (plugin == null) {

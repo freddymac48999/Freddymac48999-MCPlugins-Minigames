@@ -55,6 +55,15 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
             listMinigames(player);
             return true;
         }
+        
+        // Universal win command (admin only)
+        if (subCommand.equals("win")) {
+            if (!sender.hasPermission("minigames.admin") && !sender.isOp()) {
+                sender.sendMessage("§cYou do not have permission to use this command!");
+                return true;
+            }
+            return handleWinCommand(sender, args);
+        }
 
         // Get minigame by command name
         Minigame minigame = registry.getMinigameByCommand(subCommand);
@@ -102,6 +111,9 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage("§6=== Minigame Framework ===");
         sender.sendMessage("§7/mg list - List available minigames");
         sender.sendMessage("§7/mg reload - Reload configuration files (requires permission)");
+        if (sender.hasPermission("minigames.admin") || sender.isOp()) {
+            sender.sendMessage("§7/mg win <player> - Force a player to win their current match (admin)");
+        }
         if (sender instanceof Player) {
             sender.sendMessage("§7/mg <gametype> - Join a minigame queue");
             sender.sendMessage("§7/mg <gametype> join - Join a minigame queue");
@@ -125,6 +137,39 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
             plugin.getLogger().severe("Error reloading configuration: " + e.getMessage());
             e.printStackTrace();
         }
+    }
+    
+    /**
+     * Handles the universal win command
+     * /mg win <player> - Forces a player to win their current match
+     */
+    private boolean handleWinCommand(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            sender.sendMessage("§cUsage: /mg win <player>");
+            sender.sendMessage("§7Forces a player to win their current match");
+            return true;
+        }
+        
+        String targetName = args[1];
+        Player targetPlayer = org.bukkit.Bukkit.getPlayer(targetName);
+        
+        if (targetPlayer == null || !targetPlayer.isOnline()) {
+            sender.sendMessage("§cPlayer '" + targetName + "' is not online!");
+            return true;
+        }
+        
+        com.gamingoasis.minigames.framework.match.BaseMatch match = matchManager.getMatch(targetPlayer);
+        if (match == null) {
+            sender.sendMessage("§cPlayer '" + targetName + "' is not in a match!");
+            return true;
+        }
+        
+        // End the match with the target player as winner
+        match.end(targetPlayer);
+        sender.sendMessage("§aForced " + targetName + " to win their match!");
+        targetPlayer.sendMessage("§6You have been declared the winner by an administrator!");
+        
+        return true;
     }
 
     private void listMinigames(Player player) {
@@ -177,20 +222,30 @@ public class MinigameCommand implements CommandExecutor, TabCompleter {
         List<String> completions = new ArrayList<>();
 
         if (args.length == 1) {
-            // First argument: list, reload, or minigame names
+            // First argument: list, reload, win, or minigame names
             completions.add("list");
             if (sender.hasPermission("minigames.reload") || sender.isOp()) {
                 completions.add("reload");
+            }
+            if (sender.hasPermission("minigames.admin") || sender.isOp()) {
+                completions.add("win");
             }
             for (Minigame minigame : registry.getAllMinigames()) {
                 completions.add(minigame.getCommandName());
             }
         } else if (args.length == 2) {
-            // Second argument: actions if a minigame was selected
-            Minigame minigame = registry.getMinigameByCommand(args[0]);
-            if (minigame != null) {
-                completions.add("join");
-                completions.add("leave");
+            // Second argument: player name for win command, or actions if a minigame was selected
+            if (args[0].equalsIgnoreCase("win")) {
+                // Suggest online players
+                for (Player player : org.bukkit.Bukkit.getOnlinePlayers()) {
+                    completions.add(player.getName());
+                }
+            } else {
+                Minigame minigame = registry.getMinigameByCommand(args[0]);
+                if (minigame != null) {
+                    completions.add("join");
+                    completions.add("leave");
+                }
             }
         }
 
