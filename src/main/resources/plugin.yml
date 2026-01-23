@@ -5,6 +5,7 @@ api-version: '1.20'
 authors: [GamingOasis]
 description: Extensible minigame framework plugin for Paper Minecraft
 website: https://github.com/GamingOasis
+softdepend: [PlaceholderAPI]
 
 commands:
   minigame:

@@ -119,6 +119,14 @@ public abstract class BaseMatch {
         
         setState(MatchState.ENDING);
         
+        // Track win statistics if there's a winner
+        if (winner != null && plugin.getStatsManager() != null) {
+            String minigameName = arena.getMinigameType();
+            if (minigameName != null) {
+                plugin.getStatsManager().addWin(winner.getUniqueId(), minigameName);
+            }
+        }
+        
         // Call subclass implementation first (cleanup, send messages, etc.)
         onEnd(winner);
         

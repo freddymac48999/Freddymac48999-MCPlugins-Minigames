@@ -6,6 +6,13 @@ import com.gamingoasis.minigames.framework.match.BaseMatch;
 import com.gamingoasis.minigames.framework.match.MatchManager;
 import com.gamingoasis.minigames.framework.util.ExitHandler;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * Listener for Pillars minigame
@@ -13,9 +20,12 @@ import org.bukkit.entity.Player;
  * Allows block breaking/placing (game-specific rule)
  */
 public class PillarsListener extends BaseMatchListener {
+    // Track last attacker for kill tracking (cleared after a short delay)
+    private final Map<UUID, UUID> lastAttacker;
     
     public PillarsListener(MatchManager matchManager, MinigamePlugin plugin, ExitHandler exitHandler) {
         super(matchManager, plugin, exitHandler);
+        this.lastAttacker = new HashMap<>();
     }
     
     @Override
@@ -33,6 +43,19 @@ public class PillarsListener extends BaseMatchListener {
                 return false; // Already eliminated
             }
             
+            // Track kill if there was an attacker
+            UUID victimId = player.getUniqueId();
+            UUID attackerId = lastAttacker.remove(victimId);
+            if (attackerId != null && plugin.getStatsManager() != null) {
+                Player attacker = plugin.getServer().getPlayer(attackerId);
+                if (attacker != null && attacker.isOnline()) {
+                    String minigameName = match.getArena().getMinigameType();
+                    if (minigameName != null) {
+                        plugin.getStatsManager().addKill(attackerId, minigameName);
+                    }
+                }
+            }
+            
             // Call PillarsMatch's elimination logic (may call match.end() if winner found)
             pillarsMatch.eliminatePlayer(player);
             
@@ -45,6 +68,36 @@ public class PillarsListener extends BaseMatchListener {
             return matchEnded;
         }
         return false;
+    }
+    
+    /**
+     * Tracks the last attacker for kill tracking
+     * Overrides base damage handler to capture attacker information
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player)) {
+            return;
+        }
+        
+        Player victim = (Player) event.getEntity();
+        BaseMatch match = matchManager.getMatch(victim);
+        
+        if (match instanceof PillarsMatch && handlesMatch(match)) {
+            // Track attacker if it's a player
+            if (event.getDamager() instanceof Player) {
+                Player attacker = (Player) event.getDamager();
+                // Only track if attacker is in the same match
+                if (matchManager.getMatch(attacker) == match) {
+                    lastAttacker.put(victim.getUniqueId(), attacker.getUniqueId());
+                    
+                    // Clear attacker after 5 seconds (in case elimination doesn't happen immediately)
+                    plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                        lastAttacker.remove(victim.getUniqueId());
+                    }, 100L); // 5 seconds = 100 ticks
+                }
+            }
+        }
     }
 
     // Death, respawn, move, and damage handling are now in BaseMatchListener
