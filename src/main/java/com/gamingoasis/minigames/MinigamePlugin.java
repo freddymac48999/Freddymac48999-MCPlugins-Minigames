@@ -7,6 +7,8 @@ import com.gamingoasis.minigames.framework.listeners.FrameworkListener;
 import com.gamingoasis.minigames.framework.match.MatchManager;
 import com.gamingoasis.minigames.framework.queue.QueueManager;
 import com.gamingoasis.minigames.framework.registry.MinigameRegistry;
+import com.gamingoasis.minigames.framework.stats.MinigamesPlaceholderExpansion;
+import com.gamingoasis.minigames.framework.stats.StatsManager;
 import com.gamingoasis.minigames.framework.util.*;
 import com.gamingoasis.minigames.minigames.sumo.SumoMinigame;
 import com.gamingoasis.minigames.minigames.pillars.PillarsMinigame;
@@ -26,6 +28,7 @@ public class MinigamePlugin extends JavaPlugin {
     private CountdownManager countdownManager;
     private TeleportManager teleportManager;
     private ArenaStateManager arenaStateManager;
+    private StatsManager statsManager;
 
     @Override
     public void onEnable() {
@@ -46,6 +49,7 @@ public class MinigamePlugin extends JavaPlugin {
         countdownManager = new CountdownManager(this);
         teleportManager = new TeleportManager(spawnLocationManager);
         arenaStateManager = new ArenaStateManager();
+        statsManager = new StatsManager(this, configManager);
 
         // Register framework listeners
         getServer().getPluginManager().registerEvents(
@@ -58,12 +62,27 @@ public class MinigamePlugin extends JavaPlugin {
 
         // Register minigames
         registerMinigames();
+        
+        // Register PlaceholderAPI expansion if available
+        registerPlaceholderAPI();
+
+        // Schedule periodic stats save (every 5 minutes)
+        getServer().getScheduler().runTaskTimerAsynchronously(this, () -> {
+            if (statsManager != null) {
+                statsManager.saveStats();
+            }
+        }, 6000L, 6000L); // 5 minutes = 6000 ticks
 
         getLogger().info("Minigame Framework has been enabled!");
     }
 
     @Override
     public void onDisable() {
+        // Save stats before shutdown
+        if (statsManager != null) {
+            statsManager.saveStatsSync();
+        }
+        
         // Disable all minigames
         if (minigameRegistry != null) {
             for (com.gamingoasis.minigames.framework.minigame.Minigame minigame : minigameRegistry.getAllMinigames()) {
@@ -155,6 +174,27 @@ public class MinigamePlugin extends JavaPlugin {
     
     public ArenaStateManager getArenaStateManager() {
         return arenaStateManager;
+    }
+    
+    public StatsManager getStatsManager() {
+        return statsManager;
+    }
+    
+    /**
+     * Registers PlaceholderAPI expansion if PlaceholderAPI is available
+     */
+    private void registerPlaceholderAPI() {
+        if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
+            MinigamesPlaceholderExpansion expansion = new MinigamesPlaceholderExpansion(
+                    statsManager, minigameRegistry, arenaManager);
+            if (expansion.register()) {
+                getLogger().info("PlaceholderAPI expansion registered successfully!");
+            } else {
+                getLogger().warning("Failed to register PlaceholderAPI expansion!");
+            }
+        } else {
+            getLogger().info("PlaceholderAPI not found - placeholders will not be available");
+        }
     }
 
     /**
