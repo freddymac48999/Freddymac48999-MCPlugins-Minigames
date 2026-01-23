@@ -476,7 +476,7 @@ public class MyListener extends BaseMatchListener {
 
 Register your listener in `Minigame.onEnable()`.
 
-### What You Get for Free
+### What You Get
 
 By using the framework, your minigame automatically includes:
 - ✅ Queue system with per-arena-type support
