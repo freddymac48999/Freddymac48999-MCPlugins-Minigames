@@ -232,9 +232,21 @@ public abstract class BaseMatch {
     }
     
     /**
-     * Sends victory/defeat messages to all players and exits them
-     * Helper method to eliminate duplicate code in match end() methods
-     * 
+     * Sends the defeat title to a player. Call this when they lose (e.g. at elimination),
+     * not at match end.
+     *
+     * @param player The player who lost
+     */
+    public void showDefeatToPlayer(Player player) {
+        if (player != null && player.isOnline()) {
+            player.sendTitle("§c§lDEFEAT", "§7Better luck next time!", 0, 60, 20);
+        }
+    }
+
+    /**
+     * Sends victory/defeat messages to all players and exits them.
+     * Defeat is shown when a player loses (at elimination), not here.
+     *
      * @param winner The winning player, or null if no winner
      */
     protected void sendEndMessagesAndExit(Player winner) {
@@ -243,16 +255,12 @@ public abstract class BaseMatch {
             for (Player player : onlinePlayers) {
                 if (player.equals(winner)) {
                     player.sendTitle("§a§lVICTORY!", "§7You won the match!", 0, 60, 20);
-                    // Winner exits with WIN reason
                     exitHandler.exitPlayer(player, ExitHandler.ExitReason.WIN, this);
                 } else {
-                    player.sendTitle("§c§lDEFEAT", "§7Better luck next time!", 0, 60, 20);
-                    // Losers exit with LOSS reason
                     exitHandler.exitPlayer(player, ExitHandler.ExitReason.LOSS, this);
                 }
             }
         } else {
-            // No winner - all players lose
             for (Player player : onlinePlayers) {
                 exitHandler.exitPlayer(player, ExitHandler.ExitReason.LOSS, this);
             }
