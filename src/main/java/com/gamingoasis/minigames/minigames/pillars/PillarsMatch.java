@@ -313,6 +313,8 @@ public class PillarsMatch extends BaseMatch {
         // Remove effects
         player.removePotionEffect(PotionEffectType.JUMP);
 
+        showDefeatToPlayer(player);
+
         // Check for winner
         List<Player> remaining = getAlivePlayers();
         if (remaining.size() == 1) {

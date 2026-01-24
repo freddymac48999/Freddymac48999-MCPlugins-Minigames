@@ -93,16 +93,11 @@ public class QueueManager {
         queues.computeIfAbsent(queueKey, k -> new LinkedList<>()).offer(playerId);
         playerQueues.put(playerId, queueKey);
 
-        // If waiting period is active, notify player and show remaining time
+        // If waiting period is active, notify joining player and show remaining time
         if (queuesInWaitingPeriod.contains(queueKey)) {
             Integer remaining = waitingRemainingTime.get(queueKey);
-            Queue<UUID> queue = queues.get(queueKey);
-            int queueSize = queue != null ? queue.size() : 0;
-            int maxPlayers = minigame.getMaxPlayers(arenaType);
-            int requiredPlayers = minigame.getRequiredPlayers(arenaType);
 
             player.sendMessage("§6You joined the queue! Waiting for match to start...");
-            player.sendMessage("§7Players in queue: " + queueSize + "/" + maxPlayers + " (starts with " + requiredPlayers + " players)");
 
             if (remaining != null && remaining > 0) {
                 player.sendMessage("§7Match starting in " + remaining + " seconds...");
@@ -110,6 +105,9 @@ public class QueueManager {
                 player.sendMessage("§7Match will start soon - waiting for additional players to join.");
             }
         }
+
+        // Notify other players in queue of updated size (joiner already got join messages)
+        notifyQueueSize(queueKey, playerId);
 
         // Check if we have enough players to start
         checkAndStartMatch(minigameType, arenaType);
@@ -128,6 +126,7 @@ public class QueueManager {
             Queue<UUID> queue = queues.get(queueKey);
             if (queue != null) {
                 queue.remove(playerId);
+                notifyQueueSize(queueKey);
                 return true;
             }
         }
@@ -182,6 +181,44 @@ public class QueueManager {
     }
 
     /**
+     * Sends the current queue size to all players in the queue.
+     * @param excludePlayerId If non-null, do not send to this player (e.g. they just joined/left and already know)
+     */
+    private void notifyQueueSize(String queueKey, UUID excludePlayerId) {
+        Queue<UUID> queue = queues.get(queueKey);
+        if (queue == null || queue.isEmpty()) {
+            return;
+        }
+        int idx = queueKey.indexOf(':');
+        if (idx <= 0 || idx >= queueKey.length() - 1) {
+            return;
+        }
+        String minigameType = queueKey.substring(0, idx);
+        String arenaType = queueKey.substring(idx + 1);
+        Minigame minigame = registry.getMinigame(minigameType);
+        if (minigame == null) {
+            return;
+        }
+        int queueSize = queue.size();
+        int maxPlayers = minigame.getMaxPlayers(arenaType);
+        int requiredPlayers = minigame.getRequiredPlayers(arenaType);
+        String msg = "§7Players in queue: " + queueSize + "/" + maxPlayers + " (starts with " + requiredPlayers + " players)";
+        for (UUID playerId : new ArrayList<>(queue)) {
+            if (excludePlayerId != null && playerId.equals(excludePlayerId)) {
+                continue;
+            }
+            Player p = Bukkit.getPlayer(playerId);
+            if (p != null && p.isOnline()) {
+                p.sendMessage(msg);
+            }
+        }
+    }
+
+    private void notifyQueueSize(String queueKey) {
+        notifyQueueSize(queueKey, null);
+    }
+
+    /**
      * Checks if a match can be started and starts it if so
      * @param minigameType The minigame type
      * @param arenaType The arena type
@@ -221,7 +258,16 @@ public class QueueManager {
         if (minigame.needsWaitingPeriod(arenaType)) {
             // Check if already in waiting period
             if (queuesInWaitingPeriod.contains(queueKey)) {
-                return; // Already in waiting period, timer will handle match start
+                // Max players reached during countdown? Cancel countdown and start immediately
+                int maxPlayers = minigame.getMaxPlayers(arenaType);
+                if (queue.size() >= maxPlayers) {
+                    Arena availableArena = arenaManager.getAvailableArenaOfType(minigameType, arenaType, minigame);
+                    if (availableArena != null) {
+                        cancelWaitingPeriod(queueKey, false);
+                        startMatchAfterWaiting(minigameType, arenaType, queue, availableArena, minigame);
+                    }
+                }
+                return;
             }
             
             // Start waiting period
@@ -399,8 +445,8 @@ public class QueueManager {
                 waitingRemainingTime.put(finalQueueKey, remaining);
 
                 if (remaining > 0) {
-                    // Show countdown every 5 seconds or last 5 seconds
-                    if (remaining <= 5 || remaining % 5 == 0) {
+                    // Show countdown every 5 seconds or last 5 seconds; skip 30 since "Waiting 30 seconds..." was already shown
+                    if ((remaining <= 5 || remaining % 5 == 0) && remaining < WAITING_PERIOD_SECONDS) {
                         int currentQueueSize = currentQueue.size();
                         int maxPlayers = finalMinigame.getMaxPlayers(finalArenaType);
                         for (UUID playerId : new ArrayList<>(currentQueue)) {
@@ -413,30 +459,38 @@ public class QueueManager {
                     }
                     remaining--;
                 } else {
-                    // Waiting period complete - start match
-                    waitingTimers.remove(finalQueueKey);
+                    // Waiting period complete - cancel timer and start match
+                    BukkitTask t = waitingTimers.remove(finalQueueKey);
+                    if (t != null && !t.isCancelled()) {
+                        t.cancel();
+                    }
                     queuesInWaitingPeriod.remove(finalQueueKey);
                     waitingRemainingTime.remove(finalQueueKey);
-                    
-                    // Take all players from queue (up to max) and start match
+
                     startMatchAfterWaiting(finalMinigameType, finalArenaType, currentQueue, currentArena, finalMinigame);
                 }
             }
-        }, 0L, 20L); // Run every second
+        }, 20L, 20L); // Initial delay 1s so "Match starting in 25" is at 5s (we skip 30, avoid redundancy with "Waiting 30 seconds...")
 
         waitingTimers.put(queueKey, timer);
     }
 
     /**
-     * Cancels a waiting period
+     * Cancels a waiting period.
+     * @param queueKey The queue key (minigameType:arenaType)
+     * @param notifyPlayers If true, notify players in queue that waiting was cancelled; if false, cancel silently
      */
-    private void cancelWaitingPeriod(String queueKey) {
+    private void cancelWaitingPeriod(String queueKey, boolean notifyPlayers) {
         BukkitTask timer = waitingTimers.remove(queueKey);
         if (timer != null && !timer.isCancelled()) {
             timer.cancel();
         }
         queuesInWaitingPeriod.remove(queueKey);
         waitingRemainingTime.remove(queueKey);
+
+        if (!notifyPlayers) {
+            return;
+        }
 
         // Resolve minigame/arenaType to include required count in message
         int requiredPlayers = 0;
@@ -463,6 +517,13 @@ public class QueueManager {
                 }
             }
         }
+    }
+
+    /**
+     * Cancels a waiting period and notifies players.
+     */
+    private void cancelWaitingPeriod(String queueKey) {
+        cancelWaitingPeriod(queueKey, true);
     }
 
     /**

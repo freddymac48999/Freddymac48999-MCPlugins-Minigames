@@ -41,7 +41,7 @@ public class SumoListener extends BaseMatchListener {
                 }
             }
             
-            // End match with winner (exit handling done by match.end())
+            sumoMatch.showDefeatToPlayer(player);
             sumoMatch.end(winner);
             return true; // Match ended
         }
