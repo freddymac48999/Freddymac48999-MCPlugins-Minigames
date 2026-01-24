@@ -3,8 +3,8 @@
 **Extensible minigame framework plugin for Paper Minecraft 1.20.x**
 
 [![Java](https://img.shields.io/badge/Java-17+-orange.svg)](https://www.oracle.com/java/)
-[![Paper](https://img.shields.io/badge/Paper-1.20.x-blue.svg)](https://papermc.io/)
-[![Minecraft](https://img.shields.io/badge/Minecraft-1.20-green.svg)](https://www.minecraft.net/)
+[![Paper](https://img.shields.io/badge/Paper-1.21.x-blue.svg)](https://papermc.io/)
+[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.x-green.svg)](https://www.minecraft.net/)
 
 A powerful, extensible minigame framework for Paper servers featuring queue-based matchmaking, arena management, and two built-in minigames: **Sumo Arena** and **Pillars of Fortune**. The framework is designed to be easily extended with custom minigames via the [`Minigame`](src/main/java/com/gamingoasis/minigames/framework/minigame/Minigame.java) interface.
 
