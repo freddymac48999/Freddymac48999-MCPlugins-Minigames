@@ -4,6 +4,7 @@ import com.gamingoasis.minigames.MinigamePlugin;
 import com.gamingoasis.minigames.framework.listeners.BaseMatchListener;
 import com.gamingoasis.minigames.framework.match.BaseMatch;
 import com.gamingoasis.minigames.framework.match.MatchManager;
+import com.gamingoasis.minigames.framework.match.MatchState;
 import com.gamingoasis.minigames.framework.util.ExitHandler;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -31,19 +32,8 @@ public class SumoListener extends BaseMatchListener {
     protected boolean eliminatePlayer(Player player, BaseMatch match) {
         if (match instanceof SumoMatch) {
             SumoMatch sumoMatch = (SumoMatch) match;
-            
-            // Find winner (other player) - Sumo's winner determination logic
-            Player winner = null;
-            for (Player other : match.getOnlinePlayers()) {
-                if (!other.equals(player) && other.isOnline()) {
-                    winner = other;
-                    break;
-                }
-            }
-            
-            sumoMatch.showDefeatToPlayer(player);
-            sumoMatch.end(winner);
-            return true; // Match ended
+            sumoMatch.eliminatePlayer(player);
+            return match.getState() == MatchState.ENDING;
         }
         return false;
     }
@@ -57,7 +47,17 @@ public class SumoListener extends BaseMatchListener {
         BaseMatch match = matchManager.getMatch(player);
         
         if (match instanceof SumoMatch && handlesMatch(match)) {
-            if (match.getState() != com.gamingoasis.minigames.framework.match.MatchState.IN_PROGRESS) {
+            SumoMatch sumoMatch = (SumoMatch) match;
+            if (match.getState() != MatchState.IN_PROGRESS) {
+                return;
+            }
+
+            // Eliminated but still in arena (e.g. teleport delay) - exit and skip DQ check
+            if (!sumoMatch.isInRemaining(player)) {
+                org.bukkit.World arenaWorld = sumoMatch.getArena().getWorld();
+                if (arenaWorld != null && player.getWorld().equals(arenaWorld)) {
+                    exitHandler.exitPlayer(player, ExitHandler.ExitReason.ELIMINATION, match);
+                }
                 return;
             }
 
@@ -97,9 +97,10 @@ public class SumoListener extends BaseMatchListener {
             
             // Check if player fell below disqualification height
             if (player.getLocation().getY() < dqY) {
-                // Eliminate player (calls our eliminatePlayer method which ends the match)
-                eliminatePlayer(player, match);
-                // Exit handler will be called by eliminatePlayer -> match.end()
+                boolean matchEnded = eliminatePlayer(player, match);
+                if (!matchEnded) {
+                    exitHandler.exitPlayer(player, ExitHandler.ExitReason.ELIMINATION, match);
+                }
             }
         }
     }
