@@ -4,15 +4,16 @@ import com.gamingoasis.minigames.MinigamePlugin;
 import com.gamingoasis.minigames.framework.arena.Arena;
 import com.gamingoasis.minigames.framework.match.BaseMatch;
 import com.gamingoasis.minigames.framework.match.MatchState;
-import com.gamingoasis.minigames.framework.util.ExitHandler;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 public class SumoMatch extends BaseMatch {
     private static final int COUNTDOWN_SECONDS = 3;
@@ -24,6 +25,7 @@ public class SumoMatch extends BaseMatch {
     private PlatformShrinker platformShrinker;
     private BukkitTask countdownTask;
     private BukkitTask shrinkTask;
+    private final List<UUID> remainingPlayers = new ArrayList<>();
 
     public SumoMatch(Arena arena, List<Player> players, MinigamePlugin plugin, SumoMinigame sumoMinigame) {
         super(arena, players, 
@@ -35,6 +37,50 @@ public class SumoMatch extends BaseMatch {
               plugin);
         this.plugin = plugin;
         this.sumoMinigame = sumoMinigame;
+        for (Player p : players) {
+            remainingPlayers.add(p.getUniqueId());
+        }
+    }
+
+    public List<Player> getRemainingPlayers() {
+        List<Player> alive = new ArrayList<>();
+        for (UUID uuid : remainingPlayers) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                alive.add(player);
+            }
+        }
+        return alive;
+    }
+
+    public boolean isInRemaining(Player player) {
+        return remainingPlayers.contains(player.getUniqueId());
+    }
+
+    /**
+     * Eliminates a player (knocked off). Shows defeat immediately.
+     * Ends match only when at most one player remains.
+     *
+     * @param player The eliminated player
+     * @return true if the match ended, false if match continues
+     */
+    public boolean eliminatePlayer(Player player) {
+        if (!remainingPlayers.contains(player.getUniqueId())) {
+            return false;
+        }
+        remainingPlayers.remove(player.getUniqueId());
+        showDefeatToPlayer(player);
+
+        List<Player> remaining = getRemainingPlayers();
+        if (remaining.size() == 1) {
+            end(remaining.get(0));
+            return true;
+        }
+        if (remaining.isEmpty()) {
+            end(null);
+            return true;
+        }
+        return false;
     }
 
     @Override
