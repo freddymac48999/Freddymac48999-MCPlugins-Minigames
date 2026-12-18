@@ -172,7 +172,7 @@ public class PillarsMatch extends BaseMatch {
             case LOW_GRAVITY:
                 for (Player player : getOnlinePlayers()) {
                     if (alivePlayers.contains(player.getUniqueId())) {
-                        player.addPotionEffect(new PotionEffect(PotionEffectType.JUMP, Integer.MAX_VALUE, 3, false, false));
+                        player.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, Integer.MAX_VALUE, 3, false, false));
                     }
                 }
                 break;
@@ -311,7 +311,7 @@ public class PillarsMatch extends BaseMatch {
         alivePlayers.remove(player.getUniqueId());
 
         // Remove effects
-        player.removePotionEffect(PotionEffectType.JUMP);
+        player.removePotionEffect(PotionEffectType.JUMP_BOOST);
 
         showDefeatToPlayer(player);
 
@@ -366,7 +366,7 @@ public class PillarsMatch extends BaseMatch {
 
         // Clean up mode-specific effects
         for (Player player : getOnlinePlayers()) {
-            player.removePotionEffect(PotionEffectType.JUMP);
+            player.removePotionEffect(PotionEffectType.JUMP_BOOST);
         }
 
         // Clean up lava if present

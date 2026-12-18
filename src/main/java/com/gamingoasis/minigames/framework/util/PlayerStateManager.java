@@ -1,5 +1,7 @@
 package com.gamingoasis.minigames.framework.util;
 
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
 
@@ -7,6 +9,15 @@ import org.bukkit.potion.PotionEffect;
  * Centralizes all player state reset operations
  */
 public class PlayerStateManager {
+
+    /**
+     * Max health via the MAX_HEALTH attribute (Damageable#getMaxHealth is deprecated).
+     * Falls back to 20 if the attribute is missing.
+     */
+    public static double getMaxHealth(Player player) {
+        AttributeInstance attr = player.getAttribute(Attribute.MAX_HEALTH);
+        return attr != null ? attr.getValue() : 20.0;
+    }
     
     /**
      * Resets a player's state to default (full health, hunger, no effects, etc.)
@@ -32,7 +43,7 @@ public class PlayerStateManager {
         player.setExhaustion(0.0f);
         
         // Reset health to max
-        player.setHealth(player.getMaxHealth());
+        player.setHealth(getMaxHealth(player));
         
         // Reset fall distance to prevent fall damage
         player.setFallDistance(0);
@@ -55,8 +66,8 @@ public class PlayerStateManager {
                         player.setFallDistance(0);
                         player.setFireTicks(0);
                         // Ensure health is still max
-                        if (player.getHealth() < player.getMaxHealth()) {
-                            player.setHealth(player.getMaxHealth());
+                        if (player.getHealth() < getMaxHealth(player)) {
+                            player.setHealth(getMaxHealth(player));
                         }
                     }
                 },
