@@ -1,10 +1,10 @@
 # Minigame Framework
 
-**Extensible minigame framework plugin for Paper Minecraft 1.20.x**
+**Extensible minigame framework plugin for Paper 26.3**
 
-[![Java](https://img.shields.io/badge/Java-17+-orange.svg)](https://www.oracle.com/java/)
-[![Paper](https://img.shields.io/badge/Paper-1.21.x-blue.svg)](https://papermc.io/)
-[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.x-green.svg)](https://www.minecraft.net/)
+[![Java](https://img.shields.io/badge/Java-25+-orange.svg)](https://www.oracle.com/java/)
+[![Paper](https://img.shields.io/badge/Paper-26.3-blue.svg)](https://papermc.io/)
+[![Minecraft](https://img.shields.io/badge/Minecraft-26.3-green.svg)](https://www.minecraft.net/)
 
 A powerful, extensible minigame framework for Paper servers featuring queue-based matchmaking, arena management, and two built-in minigames: **Sumo Arena** and **Pillars of Fortune**. The framework is designed to be easily extended with custom minigames via the [`Minigame`](src/main/java/com/gamingoasis/minigames/framework/minigame/Minigame.java) interface.
 
@@ -49,15 +49,15 @@ Build and survive on pillars! Players are eliminated by falling below the disqua
 
 ## Requirements
 
-- **Server**: Paper 1.20.x (API 1.20.4)
-- **Java**: 17 or higher
+- **Server**: Paper 26.3 (API 26.3). Version 1.1.0+ will not load on older servers; use 1.0.0 for Paper 1.21.x.
+- **Java**: 25 or higher
 
 ## Installation
 
 1. **Build the plugin**:
    - Run `mvn clean package` in the project directory
    - On Windows, you can use [`build.bat`](build.bat) which automatically locates Maven
-   - The compiled JAR will be in `target/minigame-framework-1.0.0.jar`
+   - The compiled JAR will be in `target/minigame-framework-<version>.jar`
 
 2. **Install on server**:
    - Copy the JAR file to your server's `plugins/` folder
@@ -318,7 +318,7 @@ Stats persist across server restarts and are tracked per player UUID.
 ### Requirements
 
 - **Maven** 3.6+
-- **Java** 17 or higher
+- **Java** 25 or higher
 
 ### Build Steps
 
@@ -326,7 +326,7 @@ Stats persist across server restarts and are tracked per player UUID.
 2. Navigate to the project directory
 3. Run `mvn clean package`
    - On Windows, you can use [`build.bat`](build.bat) which will automatically locate Maven
-4. The compiled JAR will be in `target/minigame-framework-1.0.0.jar`
+4. The compiled JAR will be in `target/minigame-framework-<version>.jar`
 
 ## Creating Custom Minigames
 

@@ -1,7 +1,7 @@
 name: MinigameFramework
 version: '${project.version}'
 main: com.gamingoasis.minigames.MinigamePlugin
-api-version: '1.20'
+api-version: '26.3'
 authors: [GamingOasis]
 description: Extensible minigame framework plugin for Paper Minecraft
 website: https://github.com/GamingOasis

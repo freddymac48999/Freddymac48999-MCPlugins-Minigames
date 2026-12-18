@@ -98,8 +98,8 @@ public class ExitHandler {
                 player.setFallDistance(0);
                 player.setFireTicks(0);
                 // Ensure health is still max
-                if (player.getHealth() < player.getMaxHealth()) {
-                    player.setHealth(player.getMaxHealth());
+                if (player.getHealth() < PlayerStateManager.getMaxHealth(player)) {
+                    player.setHealth(PlayerStateManager.getMaxHealth(player));
                 }
             }
         }, 2L);
